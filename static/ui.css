@@ -394,7 +394,7 @@ a.tag:hover { color: var(--violet-bright); background: var(--violet-soft); }
   transition: color 140ms ease, background 140ms ease, border-color 140ms ease;
 }
 .chip:hover { color: var(--violet-bright); background: var(--violet-soft); }
-.chip[aria-current="page"], .chip[aria-pressed="true"] {
+.chip[aria-current]:not([aria-current="false"]), .chip[aria-pressed="true"] {
   background: var(--violet-soft);
   color: var(--violet-bright);
   border-color: var(--violet);
@@ -538,6 +538,8 @@ a.ui-item-title:hover { color: var(--violet-bright); }
 .ui-filters { display: flex; gap: var(--s2); overflow-x: auto; margin-bottom: var(--s4);
   scrollbar-width: none; }
 .ui-filters::-webkit-scrollbar { display: none; }
+/* A chip keeps its full label; the row scrolls instead of squeezing it. */
+.ui-filters > * { flex: none; white-space: nowrap; }
 
 /* Sortable list (ul[data-ui-sort]): the lifted row floats over the others. */
 .ui-sort-active { user-select: none; -webkit-user-select: none; }

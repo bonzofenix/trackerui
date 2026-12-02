@@ -173,3 +173,14 @@ func TestDisabledButtonLooksDisabled(t *testing.T) {
 		t.Error("no .btn:disabled rule")
 	}
 }
+
+func TestFilterChipsDoNotShrink(t *testing.T) {
+	// Regression: in a row wider than the phone, flex shrank each chip and cut its label ("150 '").
+	css := cssText(t)
+	if !strings.Contains(css, ".ui-filters > * { flex: none;") {
+		t.Error(".ui-filters children must not shrink")
+	}
+	if !strings.Contains(css, `.chip[aria-current]:not([aria-current="false"])`) {
+		t.Error(`a chip with aria-current="true" (not only "page") must look current`)
+	}
+}
