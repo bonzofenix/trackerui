@@ -304,11 +304,24 @@
       });
     }
 
-    function skip() {
+    // skip sends the top card to the back. From a swipe it flies out first so
+    // the gesture reads the same as an action.
+    function skip(dir) {
       var card = top();
       if (!card) return;
-      stage.appendChild(card);
       history.push({el: card, kind: 'skip'});
+      if (dir && !reduceMotion && cards().length > 1) {
+        card.classList.add('leaving');
+        card.style.transition = 'transform .22s ease-out, opacity .22s ease-out';
+        card.style.transform = 'translateX(' + (dir * 130) + '%) rotate(' + (dir * 14) + 'deg)';
+        card.style.opacity = '0';
+        draw();
+        setTimeout(function () {
+          if (card.classList.contains('leaving')) { putBack(card, false); draw(); }  // unless undone meanwhile
+        }, 240);
+        return;
+      }
+      stage.appendChild(card);
       draw();
     }
 
@@ -329,8 +342,15 @@
       });
     }
 
+    // bySwipe is the button a swipe in that direction presses: an action, or
+    // the skip button ("keep, next" with no request).
     function bySwipe(dir) {
-      return root.querySelector('[data-ui-deck-action][data-ui-swipe="' + (dir > 0 ? 'right' : 'left') + '"]');
+      var side = dir > 0 ? 'right' : 'left';
+      return root.querySelector('[data-ui-deck-action][data-ui-swipe="' + side + '"],[data-ui-deck-skip][data-ui-swipe="' + side + '"]');
+    }
+
+    function press(btn, dir) {
+      if (btn.hasAttribute('data-ui-deck-skip')) skip(dir); else act(btn, dir);
     }
 
     // ---- drag: horizontal is ours, vertical scrolls the card (touch-action: pan-y)
@@ -360,7 +380,7 @@
       var d = drag;
       drag = null;
       var btn = !cancelled && Math.abs(d.dx) > d.w * THRESHOLD ? bySwipe(d.dx) : null;
-      if (btn) { act(btn, d.dx > 0 ? 1 : -1); return; }
+      if (btn) { press(btn, d.dx > 0 ? 1 : -1); return; }
       d.card.style.transition = reduceMotion ? 'none' : 'transform .18s ease-out';
       d.card.style.transform = '';
       d.card.removeAttribute('data-ui-lean');

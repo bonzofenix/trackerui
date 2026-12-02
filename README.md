@@ -134,7 +134,8 @@ swipe or keys, undo instead of confirm:
   application/json`, empty body) and answers any 2xx. The card leaves at once;
   if the POST fails it comes back on top with an error toast.
 - Undo POSTs the action's `data-ui-undo` URL; an action without one cannot be
-  undone. Skip sends the card to the back and needs no server.
+  undone. Skip sends the card to the back and needs no server; give the skip
+  button `data-ui-swipe` to make a swipe mean "keep, next" with no request.
 - When fewer than 3 cards are left, the deck fetches `data-ui-deck-more` and adds
   the `[data-ui-deck-card]`s of that page it does not already have.
 - The deck needs the script. Link the plain CRUD list from the page for anyone
@@ -163,7 +164,7 @@ grows with the same load-more link.
 the button around it carries the `aria-label`. Put it in `.btn-icon` (36px,
 44px on touch), `.ui-deck-btn` or a `.btn`.
 
-Icons: `archive` `back` `check` `edit` `filter` `heart` `info` `more` `next` `plus` `search` `skip` `trash` `undo` `x`
+Icons: `archive` `back` `check` `edit` `filter` `heart` `info` `more` `next` `plus` `search` `skip` `trash` `undo` `up` `x`
 
 ## Behind a path prefix
 

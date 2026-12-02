@@ -62,6 +62,17 @@ await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b2[0] - 30, y
 await sleep(400);
 check('short drag keeps card 3', await topId(), '3');
 
+// a skip button with data-ui-swipe makes that swipe "keep, next" with no request
+await ev(`(()=>{const k=document.querySelector('[data-ui-deck-action][data-ui-swipe=right]');k.removeAttribute('data-ui-swipe');k.id='keepbtn';document.querySelector('[data-ui-deck-skip]').setAttribute('data-ui-swipe','right');window.__posts=0;const f=window.fetch;window.fetch=function(u,o){if(o&&o.method==='POST')window.__posts++;return f.apply(this,arguments)}})()`);
+const b3 = await ev(`(()=>{const r=document.querySelector('[data-ui-deck-card]:not(.leaving):not([hidden]):not(.behind)').getBoundingClientRect();return [r.left+r.width/2, r.top+r.height/2, r.width]})()`);
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b3[0], y: b3[1], button: 'left', clickCount: 1 });
+for (let i = 1; i <= 10; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b3[0] + (b3[2] * 0.4 * i) / 10, y: b3[1], button: 'left', buttons: 1 }); await sleep(16); }
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b3[0] + b3[2] * 0.4, y: b3[1], button: 'left', clickCount: 1 });
+await sleep(500);
+check('swipe-to-skip moves 3 to the back', [await topId(), await ev(`[...document.querySelectorAll('[data-ui-deck-card]')].pop().getAttribute('data-ui-id')`)], ['4', '3']);
+check('swipe-to-skip sends no request', await ev(`window.__posts`), 0);
+await ev(`(()=>{document.querySelector('[data-ui-deck-skip]').removeAttribute('data-ui-swipe');document.getElementById('keepbtn').setAttribute('data-ui-swipe','right')})()`);
+
 // drain the first page: refill must fetch page 2
 for (let i = 0; i < 10; i++) await key('ArrowRight');
 check('refill fetched page 2 (card 13 present)', await ev(`!!document.querySelector('[data-ui-deck-card][data-ui-id="13"]')`), true);

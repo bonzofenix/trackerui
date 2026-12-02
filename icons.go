@@ -24,6 +24,7 @@ var iconPaths = map[string]string{
 	"search":  `<circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/>`,
 	"skip":    `<path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/>`,
 	"trash":   `<path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>`,
+	"up":      `<path d="m5 12 7-7 7 7"/><path d="M12 19V5"/>`,
 	"undo":    `<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>`,
 	"x":       `<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`,
 }
