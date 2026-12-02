@@ -363,11 +363,11 @@ a.tag:hover { color: var(--violet-bright); background: var(--violet-soft); }
   color: #fff;
   border: 1px solid var(--violet-dark);
   border-radius: var(--radius-sm);
-  font-family: var(--font-head);
+  /* Body font, sentence case: the same voice as .btn-sm and .btn-del, so a
+   * card with a big and a small button does not mix two typefaces. */
+  font-family: var(--font-body);
   font-weight: 600;
-  font-size: 1rem;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
+  font-size: 0.95rem;
   cursor: pointer;
   transition: background 160ms ease, transform 120ms ease, box-shadow 160ms ease;
 }
@@ -382,11 +382,11 @@ a.tag:hover { color: var(--violet-bright); background: var(--violet-soft); }
   border-color: var(--border); box-shadow: none; }
 .btn-ghost:hover { background: var(--surface-2); border-color: var(--border); box-shadow: none; }
 
-.btn-sm { min-height: 32px; padding: var(--s1) var(--s3);
-  font-size: 0.8rem; font-family: var(--font-body); text-transform: none; }
+.btn-sm { min-height: 32px; padding: var(--s1) var(--s3); font-size: 0.85rem; }
 
 .btn-del { background: transparent; border: 1px solid var(--border);
   color: var(--muted); border-radius: var(--radius-sm); min-height: 36px;
+  font-family: var(--font-body); font-weight: 600; font-size: 0.85rem;
   padding: var(--s1) var(--s3); cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease; }
 .btn-del:hover { border-color: var(--danger); color: var(--danger); }
