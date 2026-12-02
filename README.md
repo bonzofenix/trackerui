@@ -165,6 +165,14 @@ the button around it carries the `aria-label`. Put it in `.btn-icon` (36px,
 
 Icons: `archive` `back` `check` `edit` `filter` `heart` `info` `more` `next` `plus` `search` `skip` `trash` `undo` `x`
 
+## Behind a path prefix
+
+The Mac apps are served below the root (`tailscale serve` maps
+`https://host:10000/3d` to the app's `/`, stripping `/3d`). Set
+`Layout.Base: "/3d"` and the layout prefixes the shared stylesheet, script and
+manifest. Every URL the app writes itself (nav, back, form actions, deck
+actions, load-more links) must carry the prefix too.
+
 ## What the layout reserves
 
 Two names are load-bearing, and a page that reuses either breaks something

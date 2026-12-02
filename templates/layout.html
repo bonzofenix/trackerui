@@ -12,13 +12,13 @@
 <meta name="theme-color" content="{{themeColor}}">
 {{with .Layout.Icon}}<link rel="icon" type="image/png" href="{{.}}">
 <link rel="apple-touch-icon" href="{{.}}">
-<link rel="manifest" href="{{manifestPath}}">
+<link rel="manifest" href="{{.Layout.Base}}{{manifestPath}}">
 {{end}}<title>{{with .Layout.Title}}{{.}} · {{end}}{{.Layout.Brand.Prefix}}{{.Layout.Brand.Suffix}}</title>
 {{fontLink}}
-<link rel="stylesheet" href="{{stylesheet}}">
+<link rel="stylesheet" href="{{.Layout.Base}}{{stylesheet}}">
 {{range .Layout.Styles}}<link rel="stylesheet" href="{{.}}">{{end}}
 {{with .Layout.Width}}<style>:root{--container:{{.}}}</style>{{end}}
-<script src="{{script}}" defer></script>
+<script src="{{.Layout.Base}}{{script}}" defer></script>
 {{range .Layout.Scripts}}<script src="{{.}}" defer></script>{{end}}
 </head>
 <body>

@@ -84,6 +84,14 @@ type Layout struct {
 	// back must always be on screen, not only in the browser's chrome, which
 	// a home-screen app does not have.
 	Back string
+	// Base is the path prefix the app is served under when a proxy mounts it
+	// below the root (tailscale serve: https://host:10000/3d -> the app's /),
+	// e.g. "/3d". The layout puts it before the shared stylesheet, script and
+	// manifest URLs; without it those absolute URLs reach the proxy's root
+	// app, not this one, and the page renders unstyled. Links the app writes
+	// itself (Nav, Back, Brand.Href, Icon, Styles, Scripts) must include it
+	// already. Empty when the app owns the root.
+	Base string
 }
 
 // ThemeColor is the colour browser chrome and a launched home-screen app are

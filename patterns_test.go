@@ -152,3 +152,17 @@ func TestDeckCardHiddenBeatsItsDisplay(t *testing.T) {
 		t.Error(".ui-deck-card[hidden] must set display:none after .ui-deck-card")
 	}
 }
+
+func TestBasePrefixesTheSharedAssets(t *testing.T) {
+	// Behind tailscale serve at /3d the proxy strips the prefix, so the app
+	// sees "/" but the browser must ask for "/3d/static/ui.css".
+	out := render(t, "home", pageData{Layout: ui.Layout{Base: "/3d", Icon: "/3d/icon.png"}})
+	for _, want := range []string{`href="/3d/static/ui.css?v=`, `src="/3d/static/ui.js?v=`, `href="/3d/manifest.webmanifest"`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("missing %s", want)
+		}
+	}
+	if strings.Contains(render(t, "home", pageData{}), `"//static`) {
+		t.Error("empty Base must not produce a protocol-relative URL")
+	}
+}
