@@ -127,6 +127,8 @@ check('failed move puts 3 back', await order(), '2,1,3,4,5,6');
 check('failed move toasts the server error', await ev(`[...document.querySelectorAll('.ui-toast')].map(t=>t.textContent).join('|').includes('No se puede mover la 3')`), true);
 await drag(4, 1.2);
 check('locked 5 does not swap with 4', await order(), '2,1,3,4,5,6');
+await drag(2, 1.2);
+check('a press inside data-ui-sort-ignore is not a drag', await order(), '2,1,3,4,5,6');
 await drag(6, 1.2, 80);
 check('a quick swipe does not lift a row', await order(), '2,1,3,4,5,6');
 await nav('http://127.0.0.1:8199/items/1?info');

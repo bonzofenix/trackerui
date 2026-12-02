@@ -434,7 +434,8 @@
   // row still for a moment (touch or mouse), or press its [data-ui-sort-handle],
   // then drag. On drop the row's new place is POSTed as after=<the row above>, or
   // before=<the row below> when it lands first. A failed POST puts the row back
-  // and toasts the server's error. Rows with data-ui-sort-locked do not move.
+  // and toasts the server's error. Rows with data-ui-sort-locked do not move. A press inside
+  // [data-ui-sort-ignore] (a row opened in place, a 3D view) is that content's, not a drag.
 
   var HOLD = 380;      // ms a row must be held before it lifts
   var SLOP = 8;        // px a finger may wander during the hold
@@ -530,7 +531,7 @@
       var li = e.target.closest('[data-ui-id]');
       if (!li || li.parentNode !== list || li.hasAttribute('data-ui-sort-locked')) return;
       var handle = e.target.closest('[data-ui-sort-handle]');
-      if (!handle && e.target.closest('button, input, select, textarea')) return;
+      if (!handle && e.target.closest('button, input, select, textarea, [data-ui-sort-ignore]')) return;
       st = {li: li, id: li.getAttribute('data-ui-id'), pointer: e.pointerId, startY: e.clientY, y: e.clientY, lifted: false};
       if (handle) { e.preventDefault(); lift(); return; }
       st.timer = setTimeout(function () { if (st) lift(); }, HOLD);

@@ -101,7 +101,9 @@ data-ui-sort="/cosas/{id}/move">` with `data-ui-id` on each row. Hold a row and
 drag it (or give the row a `[data-ui-sort-handle]` to drag at once); the drop
 POSTs `after=<id of the row above>`, or `before=<id below>` when it lands first.
 A failed POST puts the row back with the server's `errors[0]` as a toast. Mark a
-row that must stay put (printing now) with `data-ui-sort-locked`. No success
+row that must stay put (printing now) with `data-ui-sort-locked`, and content
+inside a row that takes its own presses (a row opened in place) with
+`data-ui-sort-ignore`. No success
 toast: dragging it back is the undo.
 
 ### CRUD form
