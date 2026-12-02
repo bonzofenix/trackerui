@@ -489,7 +489,7 @@ func TestScriptFocusedElementsGetARing(t *testing.T) {
 
 func TestChipComponent(t *testing.T) {
 	css := cssText(t)
-	for _, want := range []string{".chip {", ".chip-count", `.chip[aria-current="page"]`,
+	for _, want := range []string{".chip {", ".chip-count", `.chip[aria-current]:not([aria-current="false"])`,
 		`.chip[aria-pressed="true"]`, "text-overflow: ellipsis", "white-space: nowrap",
 		`input[type="checkbox"]`, "::placeholder"} {
 		if !strings.Contains(css, want) {
