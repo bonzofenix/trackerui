@@ -56,6 +56,10 @@ bar's right-hand area:
 Pages are parsed one set each, because they all define `content` — a single
 set would let the last file win and every page would render identically.
 
+Files named `_*.html` are partials: parsed into every page and never a page
+themselves. Put the shared `slot` (an account menu) in `_menu.html` once; a
+page that defines its own `slot` (the sign-in page: an empty one) overrides it.
+
 ## Components
 
 `.card` `.tile` `.block` (+`.ok`/`.warn`/`.danger`/`.idle`) `.grid` `.stat`
@@ -165,6 +169,15 @@ swipe or keys, undo instead of confirm:
   that came back with an error).
 - `trackerui.toast(text, {undo: fn, error: true})` for a short status line.
 - `<textarea data-ui-enter-send>`: Enter submits, Shift+Enter is a new line.
+- `<button data-ui-busy="Sending…">`: on submit the button is disabled with that
+  text, so a double tap cannot repeat a slow action (send an email, start a print).
+- `<form class="ui-search" role="search"><input type="search"> <select>…</select></form>`:
+  the search bar, one row; a tag `<select>` or a filter `.btn-icon` sits at its end.
+- `<span class="tag">epub <button class="tag-x" aria-label="Remove epub">×</button></span>`:
+  a removable tag; `<ul class="ui-tags">` for a wrapping list of them. Tags stay
+  small on a phone (only their tap area grows); filters people tap often are
+  `.chip`s in `.ui-filters`.
+- `.btn-icon[aria-pressed="true"]`: a toggle icon (pin, favourite) that is on.
 
 ### Media
 
@@ -186,6 +199,12 @@ The Mac apps are served below the root (`tailscale serve` maps
 `Layout.Base: "/3d"` and the layout prefixes the shared stylesheet, script and
 manifest. Every URL the app writes itself (nav, back, form actions, deck
 actions, load-more links) must carry the prefix too.
+
+Or leave the app's URLs root-relative and wrap its handler:
+`ui.WithBase("/books", mux)` rewrites, on the way out, root-relative
+`href`/`src`/`action`/`formaction`/`content`/`data-ui-*` values in HTML, the web
+manifest, `Location` redirects and cookie `Path`s. The app's own scripts take the
+prefix from `document.currentScript.src`. booktracker works this way.
 
 ## What the layout reserves
 
