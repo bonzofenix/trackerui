@@ -175,7 +175,7 @@ grows with the same load-more link.
 the button around it carries the `aria-label`. Put it in `.btn-icon` (36px,
 44px on touch), `.ui-deck-btn` or a `.btn`.
 
-Icons: `archive` `back` `check` `edit` `filter` `heart` `info` `more` `next` `plus` `search` `skip` `trash` `undo` `up` `x`
+Icons: `archive` `back` `check` `edit` `filter` `heart` `info` `more` `next` `plus` `printer` `search` `skip` `trash` `undo` `up` `x`
 
 ## Behind a path prefix
 
