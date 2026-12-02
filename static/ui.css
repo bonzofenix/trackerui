@@ -356,6 +356,9 @@ a.tag:hover { color: var(--violet-bright); background: var(--violet-soft); }
 .btn:hover { background: var(--violet-darker); border-color: var(--violet-darker);
   box-shadow: 0 6px 20px rgba(139, 92, 246, 0.35); }
 .btn:active { transform: translateY(1px); }
+/* A disabled button must read as one: same shape, no colour, no hover lift. */
+.btn:disabled, .btn[aria-disabled="true"] { background: var(--surface-3); border-color: var(--surface-3);
+  color: var(--faint); box-shadow: none; transform: none; cursor: not-allowed; }
 
 .btn-ghost { background: transparent; color: var(--violet-bright);
   border-color: var(--border); box-shadow: none; }

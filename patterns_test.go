@@ -166,3 +166,10 @@ func TestBasePrefixesTheSharedAssets(t *testing.T) {
 		t.Error("empty Base must not produce a protocol-relative URL")
 	}
 }
+
+func TestDisabledButtonLooksDisabled(t *testing.T) {
+	// Regression: a disabled .btn kept the violet fill, so "Imprimir" looked pressable while the printer was busy.
+	if !strings.Contains(cssText(t), ".btn:disabled") {
+		t.Error("no .btn:disabled rule")
+	}
+}
