@@ -205,3 +205,10 @@ func TestBusySubmit(t *testing.T) {
 		t.Error("ui.js lacks the data-ui-busy double-submit guard")
 	}
 }
+
+func TestSectionHeadingsAreNotFlush(t *testing.T) {
+	// Regression: a <h2> right after a form's Save button sat flush against it.
+	if !strings.Contains(cssText(t), "* + h2, * + h3 { margin-top: var(--s6); }") {
+		t.Error("a heading after content needs margin-top")
+	}
+}

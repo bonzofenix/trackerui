@@ -96,6 +96,11 @@ h1, h2, h3 {
 h1 { font-size: 2rem; }
 h2 { font-size: 1.4rem; }
 h3 { font-size: 1.1rem; }
+/* A section heading after content gets room above it; without this a heading
+ * that follows a form's button or a paragraph sat flush against it. A heading
+ * that opens its box (a card, a sheet head) keeps margin-top 0. */
+* + h2, * + h3 { margin-top: var(--s6); }
+h1 + h2, h1 + h3 { margin-top: var(--s4); }
 
 /* Small uppercase section heading. gymtracker called this .sec-label and
  * tangotracker had promoted the same treatment onto h2 itself; this is the
