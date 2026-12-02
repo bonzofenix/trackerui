@@ -10,12 +10,12 @@
 // own page. The deck is the exception -- it needs the script, so a deck page
 // links its plain CRUD list as the fallback (see README).
 //
-//   details.menu            closes on an outside click and on Escape
-//   [data-sheet-open=ID]    opens <dialog id=ID class="sheet">, backdrop click closes
-//   textarea[data-enter-send]  Enter submits the form, Shift+Enter is a newline
-//   a[data-load-more=SEL]   fetches its href, appends the new SEL children, loads
+//   details.ui-menu            closes on an outside click and on Escape
+//   [data-ui-sheet=ID]    opens <dialog id=ID class="sheet">, backdrop click closes
+//   textarea[data-ui-enter-send]  Enter submits the form, Shift+Enter is a newline
+//   a[data-ui-more=SEL]   fetches its href, appends the new SEL children, loads
 //                           the next one on its own when it scrolls into view
-//   [data-deck]             the triage deck: one card at a time, swipe, keys, undo
+//   [data-ui-deck]             the triage deck: one card at a time, swipe, keys, undo
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -43,13 +43,13 @@
     opts = opts || {};
     if (!region) {
       region = document.createElement('div');
-      region.className = 'toasts';
+      region.className = 'ui-toasts';
       region.setAttribute('role', 'status');
       region.setAttribute('aria-live', 'polite');
       document.body.appendChild(region);
     }
     var el = document.createElement('div');
-    el.className = 'toast' + (opts.error ? ' toast-error' : '');
+    el.className = 'ui-toast' + (opts.error ? ' ui-toast-error' : '');
     var msg = document.createElement('span');
     msg.textContent = text;
     el.appendChild(msg);
@@ -75,17 +75,17 @@
   // ---- menu -----------------------------------------------------------------
 
   document.addEventListener('click', function (e) {
-    var open = document.querySelectorAll('details.menu[open]');
+    var open = document.querySelectorAll('details.ui-menu[open]');
     for (var i = 0; i < open.length; i++) {
       var m = open[i];
-      var inLink = e.target.closest && e.target.closest('details.menu a');
+      var inLink = e.target.closest && e.target.closest('details.ui-menu a');
       if (!m.contains(e.target) || (inLink && m.contains(inLink))) m.removeAttribute('open');
     }
   });
 
   document.addEventListener('keydown', function (e) {
     if (e.key !== 'Escape') return;
-    var open = document.querySelectorAll('details.menu[open]');
+    var open = document.querySelectorAll('details.ui-menu[open]');
     for (var i = 0; i < open.length; i++) {
       open[i].removeAttribute('open');
       var s = open[i].querySelector('summary');
@@ -96,20 +96,20 @@
   // ---- sheet ----------------------------------------------------------------
 
   document.addEventListener('click', function (e) {
-    var opener = e.target.closest && e.target.closest('[data-sheet-open]');
+    var opener = e.target.closest && e.target.closest('[data-ui-sheet]');
     if (opener) {
-      var d = document.getElementById(opener.getAttribute('data-sheet-open'));
+      var d = document.getElementById(opener.getAttribute('data-ui-sheet'));
       if (d && d.showModal && !d.open) { e.preventDefault(); d.showModal(); }
       return;
     }
-    if (e.target.closest && e.target.closest('[data-sheet-close]')) {
+    if (e.target.closest && e.target.closest('[data-ui-sheet-close]')) {
       var dlg = e.target.closest('dialog');
       if (dlg) dlg.close();
       return;
     }
     // A click on the backdrop lands on the dialog itself, outside its box.
     var t = e.target;
-    if (t.tagName === 'DIALOG' && t.classList.contains('sheet')) {
+    if (t.tagName === 'DIALOG' && t.classList.contains('ui-sheet')) {
       var r = t.getBoundingClientRect();
       if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) t.close();
     }
@@ -120,7 +120,7 @@
   document.addEventListener('keydown', function (e) {
     var t = e.target;
     if (e.key !== 'Enter' || e.shiftKey || e.isComposing || !t.matches ||
-        !t.matches('textarea[data-enter-send]')) return;
+        !t.matches('textarea[data-ui-enter-send]')) return;
     e.preventDefault();
     if (t.form && t.value.trim() !== '') {
       if (t.form.requestSubmit) t.form.requestSubmit(); else t.form.submit();
@@ -143,7 +143,7 @@
 
   function loadMore(link) {
     if (link.getAttribute('aria-busy') === 'true') return;
-    var sel = link.getAttribute('data-load-more');
+    var sel = link.getAttribute('data-ui-more');
     var target = document.querySelector(sel);
     if (!target) return;
     link.setAttribute('aria-busy', 'true');
@@ -152,7 +152,7 @@
       if (from) {
         while (from.firstElementChild) target.appendChild(document.adoptNode(from.firstElementChild));
       }
-      var next = doc.querySelector('a[data-load-more]');
+      var next = doc.querySelector('a[data-ui-more]');
       if (next) {
         link.href = next.getAttribute('href');
         link.removeAttribute('aria-busy');
@@ -173,11 +173,11 @@
   }, {rootMargin: '600px 0px'}) : null;
 
   function watch(link) {
-    if (observer && link.getAttribute('data-auto') !== 'false') observer.observe(link);
+    if (observer && link.getAttribute('data-ui-auto') !== 'false') observer.observe(link);
   }
 
   document.addEventListener('click', function (e) {
-    var link = e.target.closest && e.target.closest('a[data-load-more]');
+    var link = e.target.closest && e.target.closest('a[data-ui-more]');
     if (!link) return;
     e.preventDefault();
     loadMore(link);
@@ -204,17 +204,17 @@
   }
 
   function Deck(root) {
-    var stage = root.querySelector('[data-deck-stage]');
-    var empty = root.querySelector('[data-deck-empty]');
-    var more = root.querySelector('a[data-deck-more]');
+    var stage = root.querySelector('[data-ui-deck-stage]');
+    var empty = root.querySelector('[data-ui-deck-empty]');
+    var more = root.querySelector('a[data-ui-deck-more]');
     // The count usually sits in the page head, outside the deck.
-    var count = root.querySelector('[data-deck-count]') || document.querySelector('[data-deck-count]');
-    var undoBtn = root.querySelector('[data-deck-undo]');
+    var count = root.querySelector('[data-ui-deck-count]') || document.querySelector('[data-ui-deck-count]');
+    var undoBtn = root.querySelector('[data-ui-deck-undo]');
     var history = [];
     var loading = false;
 
     function cards() {
-      return Array.prototype.filter.call(stage.querySelectorAll('[data-deck-card]'), function (c) {
+      return Array.prototype.filter.call(stage.querySelectorAll('[data-ui-deck-card]'), function (c) {
         return !c.classList.contains('leaving');
       });
     }
@@ -227,16 +227,16 @@
         c.classList.toggle('behind', i === 1);
         c.hidden = i > 1;
         c.style.transform = '';
-        c.removeAttribute('data-lean');
+        c.removeAttribute('data-ui-lean');
         if (i === 0) c.removeAttribute('aria-hidden'); else c.setAttribute('aria-hidden', 'true');
       });
       if (empty) empty.hidden = list.length > 0;
       if (count) {
-        var n = parseInt(count.getAttribute('data-total') || '', 10);
+        var n = parseInt(count.getAttribute('data-ui-total') || '', 10);
         count.textContent = isNaN(n) ? String(list.length) : String(Math.max(0, n));
       }
       if (undoBtn) undoBtn.disabled = history.length === 0;
-      root.querySelectorAll('[data-deck-action],[data-deck-skip]').forEach(function (b) {
+      root.querySelectorAll('[data-ui-deck-action],[data-ui-deck-skip]').forEach(function (b) {
         b.disabled = list.length === 0;
       });
       if (list.length < 3) refill();
@@ -244,8 +244,8 @@
 
     function bump(delta) {
       if (!count) return;
-      var n = parseInt(count.getAttribute('data-total') || '', 10);
-      if (!isNaN(n)) count.setAttribute('data-total', String(n + delta));
+      var n = parseInt(count.getAttribute('data-ui-total') || '', 10);
+      if (!isNaN(n)) count.setAttribute('data-ui-total', String(n + delta));
     }
 
     function refill() {
@@ -253,11 +253,11 @@
       loading = true;
       fetchPage(more.href).then(function (doc) {
         var seen = {};
-        cards().forEach(function (c) { seen[c.getAttribute('data-id')] = true; });
-        doc.querySelectorAll('[data-deck-card]').forEach(function (c) {
-          if (!seen[c.getAttribute('data-id')]) stage.appendChild(document.adoptNode(c));
+        cards().forEach(function (c) { seen[c.getAttribute('data-ui-id')] = true; });
+        doc.querySelectorAll('[data-ui-deck-card]').forEach(function (c) {
+          if (!seen[c.getAttribute('data-ui-id')]) stage.appendChild(document.adoptNode(c));
         });
-        var next = doc.querySelector('a[data-deck-more]');
+        var next = doc.querySelector('a[data-ui-deck-more]');
         if (next) more.href = next.getAttribute('href'); else { more.parentNode.removeChild(more); more = null; }
         loading = false;
         draw();
@@ -278,7 +278,7 @@
       el.classList.remove('leaving');
       el.style.transition = '';
       el.style.opacity = '';
-      if (atTop) stage.insertBefore(el, stage.querySelector('[data-deck-card]'));
+      if (atTop) stage.insertBefore(el, stage.querySelector('[data-ui-deck-card]'));
       else stage.appendChild(el);
     }
 
@@ -286,11 +286,11 @@
     function act(btn, dir) {
       var card = top();
       if (!card || btn.disabled) return;
-      var id = card.getAttribute('data-id');
-      var url = fill(btn.getAttribute('data-deck-action'), id);
-      var undo = btn.getAttribute('data-undo');
+      var id = card.getAttribute('data-ui-id');
+      var url = fill(btn.getAttribute('data-ui-deck-action'), id);
+      var undo = btn.getAttribute('data-ui-undo');
       var keep = card;
-      fly(card, dir || parseInt(btn.getAttribute('data-dir') || '0', 10));
+      fly(card, dir || parseInt(btn.getAttribute('data-ui-dir') || '0', 10));
       var entry = {el: keep, undo: undo ? fill(undo, id) : null, kind: 'action'};
       history.push(entry);
       bump(-1);
@@ -330,7 +330,7 @@
     }
 
     function bySwipe(dir) {
-      return root.querySelector('[data-deck-action][data-swipe="' + (dir > 0 ? 'right' : 'left') + '"]');
+      return root.querySelector('[data-ui-deck-action][data-ui-swipe="' + (dir > 0 ? 'right' : 'left') + '"]');
     }
 
     // ---- drag: horizontal is ours, vertical scrolls the card (touch-action: pan-y)
@@ -351,8 +351,8 @@
       if (!drag.captured) { try { drag.card.setPointerCapture(e.pointerId); } catch (_) {} drag.captured = true; }
       drag.card.style.transform = 'translateX(' + drag.dx + 'px) rotate(' + (drag.dx / drag.w * 10) + 'deg)';
       var lean = Math.abs(drag.dx) > drag.w * THRESHOLD ? (drag.dx > 0 ? 'right' : 'left') : '';
-      if (lean && bySwipe(drag.dx)) drag.card.setAttribute('data-lean', lean);
-      else drag.card.removeAttribute('data-lean');
+      if (lean && bySwipe(drag.dx)) drag.card.setAttribute('data-ui-lean', lean);
+      else drag.card.removeAttribute('data-ui-lean');
     });
 
     function lift(e, cancelled) {
@@ -363,7 +363,7 @@
       if (btn) { act(btn, d.dx > 0 ? 1 : -1); return; }
       d.card.style.transition = reduceMotion ? 'none' : 'transform .18s ease-out';
       d.card.style.transform = '';
-      d.card.removeAttribute('data-lean');
+      d.card.removeAttribute('data-ui-lean');
     }
     stage.addEventListener('pointerup', function (e) { lift(e, false); });
     stage.addEventListener('pointercancel', function (e) { lift(e, true); });
@@ -372,16 +372,16 @@
     root.addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b || !root.contains(b)) return;
-      if (b.hasAttribute('data-deck-action')) { e.preventDefault(); act(b); }
-      else if (b.hasAttribute('data-deck-skip')) { e.preventDefault(); skip(); }
-      else if (b.hasAttribute('data-deck-undo')) { e.preventDefault(); undo(); }
+      if (b.hasAttribute('data-ui-deck-action')) { e.preventDefault(); act(b); }
+      else if (b.hasAttribute('data-ui-deck-skip')) { e.preventDefault(); skip(); }
+      else if (b.hasAttribute('data-ui-deck-undo')) { e.preventDefault(); undo(); }
     });
 
-    var keyed = root.querySelectorAll('[data-key]');
+    var keyed = root.querySelectorAll('[data-ui-key]');
     document.addEventListener('keydown', function (e) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(document.activeElement) || modalOpen()) return;
       for (var i = 0; i < keyed.length; i++) {
-        var keys = keyed[i].getAttribute('data-key').split(/\s+/);
+        var keys = keyed[i].getAttribute('data-ui-key').split(/\s+/);
         if (keys.indexOf(e.key) === -1) continue;
         e.preventDefault();
         keyed[i].click();
@@ -389,12 +389,12 @@
       }
     });
 
-    root.classList.add('deck-ready');
+    root.classList.add('ui-deck-ready');
     draw();
   }
 
-  document.querySelectorAll('[data-deck]').forEach(function (root) { Deck(root); });
-  document.querySelectorAll('a[data-load-more]').forEach(watch);
+  document.querySelectorAll('[data-ui-deck]').forEach(function (root) { Deck(root); });
+  document.querySelectorAll('a[data-ui-more]').forEach(watch);
 
   window.trackerui = {toast: toast};
 })();

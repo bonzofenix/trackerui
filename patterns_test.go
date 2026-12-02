@@ -46,11 +46,11 @@ func TestStaticHandlerServesTheScript(t *testing.T) {
 }
 
 func TestBackLinkOnlyWhenSet(t *testing.T) {
-	if strings.Contains(render(t, "home", pageData{}), `class="back"`) {
+	if strings.Contains(render(t, "home", pageData{}), `class="topbar-back"`) {
 		t.Error("back link rendered without Layout.Back")
 	}
 	out := render(t, "home", pageData{Layout: ui.Layout{Back: "/items"}})
-	back := strings.Index(out, `<a class="back" href="/items" aria-label="Back">`)
+	back := strings.Index(out, `<a class="topbar-back" href="/items" aria-label="Back">`)
 	if back < 0 {
 		t.Fatal("back link missing")
 	}
@@ -62,7 +62,7 @@ func TestBackLinkOnlyWhenSet(t *testing.T) {
 func TestEveryIconRendersAsDecorativeSVG(t *testing.T) {
 	for _, name := range ui.IconNames() {
 		svg := string(ui.Icon(name))
-		if !strings.HasPrefix(svg, `<svg class="icon"`) || !strings.Contains(svg, `aria-hidden="true"`) ||
+		if !strings.HasPrefix(svg, `<svg class="ui-icon"`) || !strings.Contains(svg, `aria-hidden="true"`) ||
 			!strings.Contains(svg, `stroke="currentColor"`) {
 			t.Errorf("icon %q: %s", name, svg)
 		}
@@ -101,15 +101,44 @@ func TestReadmeDocumentsOnlyRealIcons(t *testing.T) {
 func TestStylesheetShipsThePatterns(t *testing.T) {
 	css := cssText(t)
 	for _, want := range []string{
-		".btn-icon {", ".topbar .back", ".menu-items", // actions
-		".list {", ".item {", ".item-end", ".head {", ".filters {", // CRUD list
-		".form {", ".field {", ".form-actions", ".form-error", "input.inline-edit", // CRUD form
-		".load-more {", ".gallery {", // lists that grow
-		".deck-card {", ".deck-card[hidden]", `.deck-card[data-lean="right"]`, ".deck-btn {", // triage
-		".sheet {", ".sheet::backdrop", ".toast {", // overlays
+		".btn-icon {", ".topbar-back", ".ui-menu-items", // actions
+		".ui-list {", ".ui-item {", ".ui-item-end", ".ui-head {", ".ui-filters {", // CRUD list
+		".ui-form {", ".ui-field {", ".ui-form-actions", ".ui-form-error", "input.ui-inline-edit", // CRUD form
+		".ui-more {", ".ui-gallery {", // lists that grow
+		".ui-deck-card {", ".ui-deck-card[hidden]", `.ui-deck-card[data-ui-lean="right"]`, ".ui-deck-btn {", // triage
+		".ui-sheet {", ".ui-sheet::backdrop", ".ui-toast {", // overlays
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("stylesheet is missing %q", want)
+		}
+	}
+}
+
+func TestPatternNamesAreNamespaced(t *testing.T) {
+	// Regression: v0.2 first shipped .list, .item, .form, .sheet, .deck-card,
+	// data-deck... -- names the apps already use (phototracker's own swipe deck
+	// is .deck-card + data-deck-*). Loading the shared sheet and script would
+	// have restyled their markup and disabled their buttons. Everything added
+	// after the base components is ui-, btn- or topbar- prefixed.
+	css := cssText(t)
+	a := strings.Index(css, "/* ---- Icons and icon buttons")
+	b := strings.Index(css, "/* ---- Motion")
+	if a < 0 || b < a {
+		t.Fatal("pattern section markers moved")
+	}
+	section := regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAllString(css[a:b], "")
+	for _, m := range regexp.MustCompile(`\.([a-z][a-z0-9-]*)`).FindAllStringSubmatch(section, -1) {
+		n := m[1]
+		if !strings.HasPrefix(n, "ui-") && !strings.HasPrefix(n, "btn-") && !strings.HasPrefix(n, "topbar") &&
+			n != "behind" && n != "leaving" && n != "yes" && n != "no" && n != "minor" && n != "done" &&
+			n != "ok" && n != "danger" && n != "invalid" {
+			t.Errorf("pattern class .%s is not namespaced", n)
+		}
+	}
+	js, _ := ui.JS()
+	for _, m := range regexp.MustCompile(`data-([a-z-]+)`).FindAllStringSubmatch(string(js), -1) {
+		if !strings.HasPrefix(m[1], "ui-") {
+			t.Errorf("ui.js uses data-%s; hooks must be data-ui-*", m[1])
 		}
 	}
 }
@@ -118,8 +147,8 @@ func TestDeckCardHiddenBeatsItsDisplay(t *testing.T) {
 	// Regression: .deck-card sets display:flex, which outranks the browser's
 	// [hidden] rule, so every queued card painted and the LAST one sat on top.
 	css := cssText(t)
-	i := strings.Index(css, ".deck-card[hidden] { display: none; }")
-	if i < 0 || i < strings.Index(css, ".deck-card {") {
-		t.Error(".deck-card[hidden] must set display:none after .deck-card")
+	i := strings.Index(css, ".ui-deck-card[hidden] { display: none; }")
+	if i < 0 || i < strings.Index(css, ".ui-deck-card {") {
+		t.Error(".ui-deck-card[hidden] must set display:none after .ui-deck-card")
 	}
 }

@@ -1,23 +1,23 @@
 {{define "content"}}
-<div class="head"><h1>Repasar</h1><span class="count" data-deck-count data-total="{{.Total}}">{{.Total}}</span></div>
-<section class="deck" data-deck aria-label="Cosas para decidir">
-  <div class="deck-stage" data-deck-stage>
+<div class="ui-head"><h1>Repasar</h1><span class="ui-count" data-ui-deck-count data-ui-total="{{.Total}}">{{.Total}}</span></div>
+<section class="ui-deck" data-ui-deck aria-label="Cosas para decidir">
+  <div class="ui-deck-stage" data-ui-deck-stage>
     {{range .Items}}
-    <article class="deck-card" data-deck-card data-id="{{.ID}}">
-      <div class="deck-body"><h2>{{.Title}}</h2><p class="muted">{{.Meta}}</p></div>
+    <article class="ui-deck-card" data-ui-deck-card data-ui-id="{{.ID}}">
+      <div class="ui-deck-body"><h2>{{.Title}}</h2><p class="muted">{{.Meta}}</p></div>
     </article>
     {{end}}
-    <p class="deck-empty" data-deck-empty hidden>Nada pendiente</p>
-    <noscript><p class="deck-empty"><a href="/">Ver la lista</a></p></noscript>
+    <p class="ui-deck-empty" data-ui-deck-empty hidden>Nada pendiente</p>
+    <noscript><p class="ui-deck-empty"><a href="/">Ver la lista</a></p></noscript>
   </div>
-  {{with .Next}}<a href="{{.}}" data-deck-more hidden></a>{{end}}
-  <div class="deck-actions">
-    <button type="button" class="deck-btn no" data-deck-action="/items/{id}/archive" data-undo="/items/{id}/restore"
-            data-swipe="left" data-dir="-1" data-key="ArrowLeft x" aria-label="Archivar">{{icon "x"}}</button>
-    <button type="button" class="deck-btn minor" data-deck-undo data-key="u" aria-label="Deshacer" disabled>{{icon "undo"}}</button>
-    <button type="button" class="deck-btn minor" data-deck-skip data-key="s ArrowDown" aria-label="Saltar">{{icon "skip"}}</button>
-    <button type="button" class="deck-btn yes" data-deck-action="/items/{id}/keep" data-undo="/items/{id}/unkeep"
-            data-swipe="right" data-dir="1" data-key="ArrowRight k" aria-label="Quedármela">{{icon "check"}}</button>
+  {{with .Next}}<a href="{{.}}" data-ui-deck-more hidden></a>{{end}}
+  <div class="ui-deck-actions">
+    <button type="button" class="ui-deck-btn no" data-ui-deck-action="/items/{id}/archive" data-ui-undo="/items/{id}/restore"
+            data-ui-swipe="left" data-ui-dir="-1" data-ui-key="ArrowLeft x" aria-label="Archivar">{{icon "x"}}</button>
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-undo data-ui-key="u" aria-label="Deshacer" disabled>{{icon "undo"}}</button>
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-skip data-ui-key="s ArrowDown" aria-label="Saltar">{{icon "skip"}}</button>
+    <button type="button" class="ui-deck-btn yes" data-ui-deck-action="/items/{id}/keep" data-ui-undo="/items/{id}/unkeep"
+            data-ui-swipe="right" data-ui-dir="1" data-ui-key="ArrowRight k" aria-label="Quedármela">{{icon "check"}}</button>
   </div>
 </section>
 {{end}}

@@ -61,7 +61,7 @@ set would let the last file win and every page would render identically.
 `.card` `.tile` `.block` (+`.ok`/`.warn`/`.danger`/`.idle`) `.grid` `.stat`
 `.badge` (+`.accent`/`.ok`/`.warn`/`.danger`) `.tag` `.btn` `.btn-ghost`
 `.btn-sm` `.btn-del` `.btn-icon` `.chip` `.tablewrap` `.empty` `.eyebrow`
-`.row-between` `.muted` `.small` `.nums` — and the patterns below.
+`.row-between` `.muted` `.small` `.nums` — and the `ui-` patterns below.
 
 Badges follow one formula: solid text colour over the same hue at ~13% alpha.
 
@@ -77,18 +77,18 @@ infer state instead of asking, undo instead of confirm, never numbered pages.
 ### CRUD list
 
 ```html
-<div class="head"><h1>Cosas</h1><span class="count">60</span>
-  <div class="end"><a class="btn btn-sm" href="/cosas/new">{{icon "plus"}}Nueva</a></div></div>
-<nav class="filters"><a class="chip" href="/" aria-current="page">Todas</a> …</nav>
-<ul class="list" id="items">
-  <li class="item">                       <!-- .item.done greys a finished one -->
-    <div class="item-main"><a class="item-title" href="/cosas/1">Nombre</a>
-      <div class="item-meta">3 días · etiqueta</div></div>
-    <div class="item-end">
+<div class="ui-head"><h1>Cosas</h1><span class="ui-count">60</span>
+  <div class="ui-end"><a class="btn btn-sm" href="/cosas/new">{{icon "plus"}}Nueva</a></div></div>
+<nav class="ui-filters"><a class="chip" href="/" aria-current="page">Todas</a> …</nav>
+<ul class="ui-list" id="items">
+  <li class="ui-item">                       <!-- .ui-item.done greys a finished one -->
+    <div class="ui-item-main"><a class="ui-item-title" href="/cosas/1">Nombre</a>
+      <div class="ui-item-meta">3 días · etiqueta</div></div>
+    <div class="ui-item-end">
       <form method="post" action="/cosas/1/done"><button class="btn-icon ok" aria-label="Hecho">{{icon "check"}}</button></form>
       <a class="btn-icon" href="/cosas/1" aria-label="Editar">{{icon "edit"}}</a></div></li>
 </ul>
-<a class="load-more" href="/?after=12" data-load-more="#items">Más</a>
+<a class="ui-more" href="/?after=12" data-ui-more="#items">Más</a>
 ```
 
 One row per item: name, one line of meta, actions as icons. Long text belongs
@@ -98,10 +98,10 @@ it nears the viewport. Render it only when there is a next page.
 
 ### CRUD form
 
-`<form class="form">` of `.field` (label + control), `.field-row` to pair
-fields when there is room, `.form-actions` with one primary save and the delete
-as an icon at `.end`. One form and one save per entity — no separate edit
-panel. `input.inline-edit` makes a value editable in place (reads as text until
+`<form class="ui-form">` of `.ui-field` (label + control), `.ui-field-row` to pair
+fields when there is room, `.ui-form-actions` with one primary save and the delete
+as an icon at `.ui-end`. One form and one save per entity — no separate edit
+panel. `input.ui-inline-edit` makes a value editable in place (reads as text until
 hovered or focused). Set `Layout.Back` on every detail page.
 
 ### Triage deck
@@ -110,58 +110,58 @@ For any queue to decide (bookmarks, photos, loops, prints). One card at a time,
 swipe or keys, undo instead of confirm:
 
 ```html
-<span class="count" data-deck-count data-total="60">60</span>
-<section class="deck" data-deck>
-  <div class="deck-stage" data-deck-stage>
-    <article class="deck-card" data-deck-card data-id="1"><div class="deck-body">…</div></article> …
-    <p class="deck-empty" data-deck-empty hidden>Nada pendiente</p>
+<span class="ui-count" data-ui-deck-count data-ui-total="60">60</span>
+<section class="ui-deck" data-ui-deck>
+  <div class="ui-deck-stage" data-ui-deck-stage>
+    <article class="ui-deck-card" data-ui-deck-card data-ui-id="1"><div class="ui-deck-body">…</div></article> …
+    <p class="ui-deck-empty" data-ui-deck-empty hidden>Nada pendiente</p>
   </div>
-  <a href="/triage?after=12" data-deck-more hidden></a>
-  <div class="deck-actions">
-    <button type="button" class="deck-btn no" data-deck-action="/cosas/{id}/archive"
-      data-undo="/cosas/{id}/restore" data-swipe="left" data-dir="-1" data-key="ArrowLeft x"
+  <a href="/triage?after=12" data-ui-deck-more hidden></a>
+  <div class="ui-deck-actions">
+    <button type="button" class="ui-deck-btn no" data-ui-deck-action="/cosas/{id}/archive"
+      data-ui-undo="/cosas/{id}/restore" data-ui-swipe="left" data-ui-dir="-1" data-ui-key="ArrowLeft x"
       aria-label="Archivar">{{icon "x"}}</button>
-    <button type="button" class="deck-btn minor" data-deck-undo data-key="u" aria-label="Deshacer">{{icon "undo"}}</button>
-    <button type="button" class="deck-btn minor" data-deck-skip data-key="s ArrowDown" aria-label="Saltar">{{icon "skip"}}</button>
-    <button type="button" class="deck-btn yes" data-deck-action="/cosas/{id}/keep"
-      data-undo="/cosas/{id}/unkeep" data-swipe="right" data-dir="1" data-key="ArrowRight k"
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-undo data-ui-key="u" aria-label="Deshacer">{{icon "undo"}}</button>
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-skip data-ui-key="s ArrowDown" aria-label="Saltar">{{icon "skip"}}</button>
+    <button type="button" class="ui-deck-btn yes" data-ui-deck-action="/cosas/{id}/keep"
+      data-ui-undo="/cosas/{id}/unkeep" data-ui-swipe="right" data-ui-dir="1" data-ui-key="ArrowRight k"
       aria-label="Quedármela">{{icon "check"}}</button>
   </div>
 </section>
 ```
 
-- An action POSTs its URL (`{id}` = the card's `data-id`, `Accept:
+- An action POSTs its URL (`{id}` = the card's `data-ui-id`, `Accept:
   application/json`, empty body) and answers any 2xx. The card leaves at once;
   if the POST fails it comes back on top with an error toast.
-- Undo POSTs the action's `data-undo` URL; an action without one cannot be
+- Undo POSTs the action's `data-ui-undo` URL; an action without one cannot be
   undone. Skip sends the card to the back and needs no server.
-- When fewer than 3 cards are left, the deck fetches `data-deck-more` and adds
-  the `[data-deck-card]`s of that page it does not already have.
+- When fewer than 3 cards are left, the deck fetches `data-ui-deck-more` and adds
+  the `[data-ui-deck-card]`s of that page it does not already have.
 - The deck needs the script. Link the plain CRUD list from the page for anyone
-  without it. No key-hint paragraph: keys live in `data-key` and `aria-label`.
+  without it. No key-hint paragraph: keys live in `data-ui-key` and `aria-label`.
 
 ### Sheet, menu, toast
 
-- `<dialog class="sheet" id="x">` opened by any `[data-sheet-open="x"]`: bottom
+- `<dialog class="ui-sheet" id="x">` opened by any `[data-ui-sheet="x"]`: bottom
   sheet on a phone, side panel on a wide screen. Escape, a backdrop click or a
-  `[data-sheet-close]` button close it. For details and small edits that should
+  `[data-ui-sheet-close]` button close it. For details and small edits that should
   not leave the page.
-- `<details class="menu"><summary>…</summary><div class="menu-items">` for
+- `<details class="ui-menu"><summary>…</summary><div class="ui-menu-items">` for
   account things (API tokens, sign out). Opens with no script; `ui.js` closes it
   on an outside click and on Escape.
 - `trackerui.toast(text, {undo: fn, error: true})` for a short status line.
-- `<textarea data-enter-send>`: Enter submits, Shift+Enter is a new line.
+- `<textarea data-ui-enter-send>`: Enter submits, Shift+Enter is a new line.
 
 ### Media
 
-`.gallery` is an edge-to-edge grid of square thumbnails (photos, videos) and
+`.ui-gallery` is an edge-to-edge grid of square thumbnails (photos, videos) and
 grows with the same load-more link.
 
 ## Action icons
 
 `{{icon "name"}}` renders an inline SVG in the current colour, `aria-hidden`:
 the button around it carries the `aria-label`. Put it in `.btn-icon` (36px,
-44px on touch), `.deck-btn` or a `.btn`.
+44px on touch), `.ui-deck-btn` or a `.btn`.
 
 Icons: `archive` `back` `check` `edit` `filter` `heart` `info` `more` `next` `plus` `search` `skip` `trash` `undo` `x`
 

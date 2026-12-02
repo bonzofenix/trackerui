@@ -28,7 +28,7 @@
      filter chips, dozens of stops. Visible only when focused. */}}
 <a class="skip-link" href="#main">Skip to content</a>
 <header class="topbar">
-  {{with .Layout.Back}}<a class="back" href="{{.}}" aria-label="Back">{{icon "back"}}</a>{{end}}
+  {{with .Layout.Back}}<a class="topbar-back" href="{{.}}" aria-label="Back">{{icon "back"}}</a>{{end}}
   <a class="brand" href="{{or .Layout.Brand.Href "/"}}"
     >{{.Layout.Brand.Prefix}}<span class="accent">{{.Layout.Brand.Suffix}}</span></a>
   <nav>
