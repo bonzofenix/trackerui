@@ -8,9 +8,9 @@
   <a class="chip" href="/?state=open">Abiertas</a>
   <a class="chip" href="/?state=done">Hechas</a>
 </nav>
-<ul class="ui-list" id="items">
+<ul class="ui-list" id="items" data-ui-sort="/items/{id}/move">
   {{range .Items}}
-  <li class="ui-item{{if .Done}} done{{end}}">
+  <li class="ui-item{{if .Done}} done{{end}}" data-ui-id="{{.ID}}"{{if eq .ID 5}} data-ui-sort-locked{{end}}>
     <div class="ui-item-main">
       <a class="ui-item-title" href="/items/{{.ID}}">{{.Title}}</a>
       <div class="ui-item-meta">{{.Meta}}</div>

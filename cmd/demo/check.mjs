@@ -106,6 +106,30 @@ check('Enter submits textarea form', await ev(`window.__sub`), 1);
 await key('Enter', 'Enter', 8);
 check('Shift+Enter does not submit', await ev(`window.__sub`), 1);
 
+// sort: hold a row, drag it; a failed move puts it back; a locked row stays
+await nav('http://127.0.0.1:8199/');
+const order = () => ev(`[...document.querySelectorAll('#items > li')].slice(0,6).map(l=>l.dataset.uiId).join(',')`);
+const rect = (n) => ev(`(()=>{const r=document.querySelector('#items > li[data-ui-id="${n}"] .ui-item-meta').getBoundingClientRect();return {x:r.left+20,y:r.top+r.height/2,h:document.querySelector('#items > li[data-ui-id="${n}"]').getBoundingClientRect().height}})()`);
+const mouse = (type, x, y) => send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1 });
+const drag = async (n, rows, hold = 500) => {
+  const r = await rect(n);
+  await mouse('mousePressed', r.x, r.y); await sleep(hold);
+  for (let i = 1; i <= 10; i++) { await mouse('mouseMoved', r.x, r.y + (r.h * rows) * i / 10); await sleep(30); }
+  await mouse('mouseReleased', r.x, r.y + r.h * rows); await sleep(600);
+};
+check('sort starts in order', await order(), '1,2,3,4,5,6');
+await drag(1, 1.2);
+check('drag 1 below 2', await order(), '2,1,3,4,5,6');
+await drag(3, -1.2);
+check('failed move puts 3 back', await order(), '2,1,3,4,5,6');
+check('failed move toasts the server error', await ev(`[...document.querySelectorAll('.ui-toast')].map(t=>t.textContent).join('|').includes('No se puede mover la 3')`), true);
+await drag(4, 1.2);
+check('locked 5 does not swap with 4', await order(), '2,1,3,4,5,6');
+await drag(6, 1.2, 80);
+check('a quick swipe does not lift a row', await order(), '2,1,3,4,5,6');
+await nav('http://127.0.0.1:8199/items/1?info');
+check('data-ui-open opens the sheet on load', await ev(`document.getElementById('info').open`), true);
+
 // toast API
 check('toast shows', await ev(`(trackerui.toast('hola'), document.querySelector('.ui-toast').textContent)`), 'hola');
 

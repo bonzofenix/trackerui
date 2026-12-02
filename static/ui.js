@@ -16,6 +16,9 @@
 //   a[data-ui-more=SEL]   fetches its href, appends the new SEL children, loads
 //                           the next one on its own when it scrolls into view
 //   [data-ui-deck]             the triage deck: one card at a time, swipe, keys, undo
+//   ul[data-ui-sort=URL]       hold a row (or grab its [data-ui-sort-handle]) and drag it;
+//                           on drop POSTs after=<id of the row above> (or before=<id below>)
+//   dialog[data-ui-open]       a sheet the server wants open on load (?part=2, a form error)
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -415,6 +418,140 @@
 
   document.querySelectorAll('[data-ui-deck]').forEach(function (root) { Deck(root); });
   document.querySelectorAll('a[data-ui-more]').forEach(watch);
+
+  // ---- sort -----------------------------------------------------------------
+  //
+  // <ul class="ui-list" data-ui-sort="/items/{id}/move"> of <li data-ui-id>. Hold a
+  // row still for a moment (touch or mouse), or press its [data-ui-sort-handle],
+  // then drag. On drop the row's new place is POSTed as after=<the row above>, or
+  // before=<the row below> when it lands first. A failed POST puts the row back
+  // and toasts the server's error. Rows with data-ui-sort-locked do not move.
+
+  var HOLD = 380;      // ms a row must be held before it lifts
+  var SLOP = 8;        // px a finger may wander during the hold
+
+  function errorText(r) {
+    return r.json().then(function (j) {
+      return (j && j.errors && j.errors[0]) || (j && j.error) || 'Error ' + r.status;
+    }, function () { return 'Error ' + r.status; });
+  }
+
+  function Sort(list) {
+    var url = list.getAttribute('data-ui-sort');
+    var st = null;    // {li, id, pointer, startY, timer, lifted, origNext, base, scroll}
+
+    function rows() {
+      return Array.prototype.filter.call(list.children, function (x) { return x.hasAttribute('data-ui-id'); });
+    }
+
+    function lift() {
+      st.lifted = true;
+      st.origNext = st.li.nextElementSibling;
+      st.base = st.y;
+      st.li.classList.add('ui-sorting');
+      list.classList.add('ui-sort-active');
+      if (navigator.vibrate) navigator.vibrate(8);
+    }
+
+    function follow(y) {
+      st.y = y;
+      var li = st.li;
+      // Swap with a neighbour once the pointer passes its middle.
+      var prev = li.previousElementSibling, next = li.nextElementSibling;
+      var r;
+      if (next && next.hasAttribute('data-ui-id') && (r = next.getBoundingClientRect()) && y > r.top + r.height / 2 &&
+          !next.hasAttribute('data-ui-sort-locked')) {
+        list.insertBefore(next, li);
+        st.base += r.height;
+      } else if (prev && prev.hasAttribute('data-ui-id') && (r = prev.getBoundingClientRect()) && y < r.top + r.height / 2 &&
+          !prev.hasAttribute('data-ui-sort-locked')) {
+        list.insertBefore(li, prev);
+        st.base -= r.height;
+      }
+      li.style.transform = 'translateY(' + (y - st.base) + 'px)';
+      // Scroll the page when the row nears an edge of the screen.
+      var edge = 64, h = window.innerHeight;
+      st.scroll = y < edge ? -8 : y > h - edge ? 8 : 0;
+      if (st.scroll && !st.raf) st.raf = requestAnimationFrame(autoscroll);
+    }
+
+    function autoscroll() {
+      st && (st.raf = 0);
+      if (!st || !st.lifted || !st.scroll) return;
+      window.scrollBy(0, st.scroll);
+      st.base -= st.scroll;
+      follow(st.y);
+    }
+
+    function end(cancelled) {
+      if (!st) return;
+      clearTimeout(st.timer);
+      var s = st;
+      st = null;
+      if (!s.lifted) return;
+      s.li.classList.remove('ui-sorting');
+      s.li.style.transform = '';
+      list.classList.remove('ui-sort-active');
+      // A lifted row swallows the click that ends the drag.
+      var swallow = function (e) { e.preventDefault(); e.stopPropagation(); };
+      s.li.addEventListener('click', swallow, true);
+      setTimeout(function () { s.li.removeEventListener('click', swallow, true); }, 0);
+      var putBack = function () { list.insertBefore(s.li, s.origNext && s.origNext.parentNode === list ? s.origNext : null); };
+      if (cancelled) { putBack(); return; }
+      if (s.li.nextElementSibling === s.origNext) return;   // dropped where it was
+      var above = s.li.previousElementSibling, below = s.li.nextElementSibling;
+      var body = above && above.hasAttribute('data-ui-id') ? 'after=' + encodeURIComponent(above.getAttribute('data-ui-id'))
+        : below && below.hasAttribute('data-ui-id') ? 'before=' + encodeURIComponent(below.getAttribute('data-ui-id')) : '';
+      if (!body) return;
+      fetch(url.replace('{id}', encodeURIComponent(s.id)), {
+        method: 'POST', credentials: 'same-origin',
+        headers: {'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
+        body: body
+      }).then(function (r) {
+        if (r.ok) return;
+        return errorText(r).then(function (t) { throw new Error(t); });
+      }).catch(function (err) {
+        putBack();
+        toast(err.message || 'No se pudo mover', {error: true});
+      });
+    }
+
+    list.addEventListener('pointerdown', function (e) {
+      if (e.button !== 0 || st) return;
+      var li = e.target.closest('[data-ui-id]');
+      if (!li || li.parentNode !== list || li.hasAttribute('data-ui-sort-locked')) return;
+      var handle = e.target.closest('[data-ui-sort-handle]');
+      if (!handle && e.target.closest('button, input, select, textarea')) return;
+      st = {li: li, id: li.getAttribute('data-ui-id'), pointer: e.pointerId, startY: e.clientY, y: e.clientY, lifted: false};
+      if (handle) { e.preventDefault(); lift(); return; }
+      st.timer = setTimeout(function () { if (st) lift(); }, HOLD);
+    });
+    document.addEventListener('pointermove', function (e) {
+      if (!st || e.pointerId !== st.pointer) return;
+      if (!st.lifted) {
+        if (Math.abs(e.clientY - st.startY) > SLOP) { clearTimeout(st.timer); st = null; }
+        return;
+      }
+      e.preventDefault();
+      follow(e.clientY);
+    });
+    document.addEventListener('pointerup', function (e) { if (st && e.pointerId === st.pointer) end(false); });
+    document.addEventListener('pointercancel', function (e) { if (st && e.pointerId === st.pointer) end(st.lifted); });
+    // Once a row is lifted the finger drags it, not the page.
+    document.addEventListener('touchmove', function (e) { if (st && st.lifted) e.preventDefault(); }, {passive: false});
+    // A long press on a link would open the phone's link preview instead.
+    list.addEventListener('contextmenu', function (e) { if (st) e.preventDefault(); });
+    list.addEventListener('dragstart', function (e) { if (st) e.preventDefault(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && st) end(true); });
+  }
+
+  document.querySelectorAll('ul[data-ui-sort], ol[data-ui-sort]').forEach(Sort);
+
+  // ---- open on load -----------------------------------------------------------
+
+  document.querySelectorAll('dialog[data-ui-open]').forEach(function (d) {
+    if (d.showModal && !d.open) d.showModal();
+  });
 
   window.trackerui = {toast: toast};
 })();

@@ -19,7 +19,7 @@
     <button class="btn-del ui-end" type="submit" formaction="/items/{{.Item.ID}}/delete" aria-label="Borrar">{{icon "trash"}}</button>
   </div>
 </form>
-<dialog class="ui-sheet" id="info" aria-labelledby="info-h">
+<dialog class="ui-sheet" id="info" aria-labelledby="info-h"{{if .Open}} data-ui-open{{end}}>
   <div class="ui-sheet-head"><h2 id="info-h">Info</h2>
     <button class="btn-icon" type="button" data-ui-sheet-close aria-label="Cerrar">{{icon "x"}}</button></div>
   <div class="ui-sheet-body"><p class="muted">Creada hace {{.Item.ID}} días.</p></div>

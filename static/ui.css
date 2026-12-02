@@ -539,6 +539,13 @@ a.ui-item-title:hover { color: var(--violet-bright); }
   scrollbar-width: none; }
 .ui-filters::-webkit-scrollbar { display: none; }
 
+/* Sortable list (ul[data-ui-sort]): the lifted row floats over the others. */
+.ui-sort-active { user-select: none; -webkit-user-select: none; }
+[data-ui-sort] > li { -webkit-touch-callout: none; }
+.ui-item.ui-sorting { position: relative; z-index: 2; background: var(--surface-2);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+[data-ui-sort-handle] { cursor: grab; touch-action: none; color: var(--faint); }
+
 /* ---- CRUD: form ------------------------------------------------------- */
 
 /* One form, one save. Fields stack on a phone and pair up when there is room. */

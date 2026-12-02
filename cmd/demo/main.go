@@ -30,6 +30,7 @@ type page struct {
 	Item   item
 	Next   string
 	Total  int
+	Open   bool // ?info opens the sheet on load (data-ui-open)
 }
 
 const perPage = 12
@@ -99,10 +100,16 @@ func main() {
 			http.NotFound(w, req)
 			return
 		}
-		show(w, "item", page{Layout: layout(all[id-1].Title, "/", "/"), Item: all[id-1]})
+		show(w, "item", page{Layout: layout(all[id-1].Title, "/", "/"), Item: all[id-1], Open: req.URL.Query().Has("info")})
 	})
 	mux.HandleFunc("POST /items/{id}/{action}", func(w http.ResponseWriter, req *http.Request) {
-		log.Printf("POST %s", req.URL.Path)
+		log.Printf("POST %s %s", req.URL.Path, req.PostFormValue("after")+req.PostFormValue("before"))
+		if req.PathValue("action") == "move" && req.PathValue("id") == "3" { // the sort pattern's error path
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusConflict)
+			w.Write([]byte(`{"ok":false,"errors":["No se puede mover la 3"]}`))
+			return
+		}
 		if req.Header.Get("Accept") == "application/json" {
 			w.WriteHeader(http.StatusNoContent)
 			return

@@ -96,6 +96,14 @@ on the detail page. The load-more link is a real link; `ui.js` fetches it,
 appends the next page's `#items` children and loads the next one by itself as
 it nears the viewport. Render it only when there is a next page.
 
+Order that matters (a print queue, a setlist): `<ul class="ui-list"
+data-ui-sort="/cosas/{id}/move">` with `data-ui-id` on each row. Hold a row and
+drag it (or give the row a `[data-ui-sort-handle]` to drag at once); the drop
+POSTs `after=<id of the row above>`, or `before=<id below>` when it lands first.
+A failed POST puts the row back with the server's `errors[0]` as a toast. Mark a
+row that must stay put (printing now) with `data-ui-sort-locked`. No success
+toast: dragging it back is the undo.
+
 ### CRUD form
 
 `<form class="ui-form">` of `.ui-field` (label + control), `.ui-field-row` to pair
@@ -150,6 +158,9 @@ swipe or keys, undo instead of confirm:
 - `<details class="ui-menu"><summary>…</summary><div class="ui-menu-items">` for
   account things (API tokens, sign out). Opens with no script; `ui.js` closes it
   on an outside click and on Escape.
+- `<dialog class="ui-sheet" data-ui-open>` opens as the page loads: the server
+  wants it open (a link like `?part=2` that goes straight to its sheet, a form
+  that came back with an error).
 - `trackerui.toast(text, {undo: fn, error: true})` for a short status line.
 - `<textarea data-ui-enter-send>`: Enter submits, Shift+Enter is a new line.
 
