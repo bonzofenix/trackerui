@@ -450,7 +450,7 @@ input[type="file"]::file-selector-button:hover { background: var(--surface-3); }
  * One row: the input takes the room, a tag select or filter button sits at its end. */
 .ui-search { display: flex; gap: var(--s2); align-items: stretch; margin: 0 0 var(--s3); }
 .ui-search input[type="search"] { flex: 1; min-width: 0; width: auto; }
-.ui-search > select { flex: 0 1 auto; max-width: 40%; }
+.ui-search > select { flex: 0 1 auto; width: auto; max-width: 8.5rem; }
 .ui-search > .btn-icon { flex: none; height: auto; min-height: 44px; width: 44px;
   border-color: var(--border); background: var(--surface-2); }
 /* Text for screen readers only. */
