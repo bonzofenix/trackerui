@@ -13,6 +13,7 @@
 //   details.ui-menu            closes on an outside click and on Escape
 //   [data-ui-sheet=ID]    opens <dialog id=ID class="sheet">, backdrop click closes
 //   textarea[data-ui-enter-send]  Enter submits the form, Shift+Enter is a newline
+//   button[data-ui-busy=TEXT]  disabled with TEXT on submit, so a double tap cannot repeat a slow action
 //   a[data-ui-more=SEL]   fetches its href, appends the new SEL children, loads
 //                           the next one on its own when it scrolls into view
 //   [data-ui-deck]             the triage deck: one card at a time, swipe, keys, undo
@@ -127,6 +128,34 @@
     e.preventDefault();
     if (t.form && t.value.trim() !== '') {
       if (t.form.requestSubmit) t.form.requestSubmit(); else t.form.submit();
+    }
+  });
+
+  // ---- busy submit ----------------------------------------------------------
+  // A slow action (send an email, start a print) must not run twice from a
+  // double tap: its submit button gets disabled with its text swapped the
+  // moment the form is submitted. Back/forward cache restores undo it.
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.querySelector || e.defaultPrevented) return;
+    var btn = form.querySelector('button[data-ui-busy]');
+    if (!btn) return;
+    if (btn.disabled) { e.preventDefault(); return; }
+    // After dispatch: a disabled submitter cancels the submit in some browsers.
+    setTimeout(function () {
+      btn.setAttribute('data-ui-idle', btn.textContent);
+      btn.textContent = btn.getAttribute('data-ui-busy');
+      btn.disabled = true;
+    }, 0);
+  });
+  window.addEventListener('pageshow', function (e) {
+    if (!e.persisted) return;
+    var btns = document.querySelectorAll('button[data-ui-idle]');
+    for (var i = 0; i < btns.length; i++) {
+      btns[i].textContent = btns[i].getAttribute('data-ui-idle');
+      btns[i].removeAttribute('data-ui-idle');
+      btns[i].disabled = false;
     }
   });
 

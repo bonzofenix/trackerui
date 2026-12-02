@@ -464,11 +464,15 @@ func block(t *testing.T, css, head string) string {
 func TestCoarsePointerTargetsAre44px(t *testing.T) {
 	css := cssText(t)
 	coarse := block(t, css, "@media (pointer: coarse)")
-	for _, sel := range []string{".btn-sm", ".btn-del", "a.tag", ".chip", ".topbar nav a"} {
+	for _, sel := range []string{".btn-sm", ".btn-del", ".chip", ".topbar nav a"} {
 		re := regexp.MustCompile(`(?m)(^|[\s,])` + regexp.QuoteMeta(sel) + `\s*(,[^{]*)?\{[^}]*min-height:\s*44px`)
 		if !re.MatchString(coarse) {
 			t.Errorf("%s has no min-height:44px under (pointer: coarse)", sel)
 		}
+	}
+	// A tag keeps its small look; an invisible ::after takes its tap area to ~44px.
+	if !strings.Contains(coarse, `a.tag::after, .tag .tag-x::after { content: ""; position: absolute; inset: -13px -4px; }`) {
+		t.Error("a.tag and .tag-x have no enlarged tap area under (pointer: coarse)")
 	}
 	if !strings.Contains(css, "padding: var(--s2); min-height: 44px") {
 		t.Error("narrow-screen nav links are not 44px")

@@ -332,6 +332,19 @@ summary:focus-visible,
 }
 a.tag:hover { color: var(--violet-bright); background: var(--violet-soft); }
 .tag.accent { background: var(--violet-soft); color: var(--violet-bright); }
+/* A removable tag: <span class="tag">epub <button class="tag-x" aria-label="Remove epub">×</button></span>.
+ * The × is part of the label, not a button inside it. */
+.tag:has(.tag-x) { display: inline-flex; align-items: center; gap: 2px; padding-right: 2px; }
+.tag form { display: contents; }
+.tag .tag-x {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 16px; height: 16px; padding: 0; margin: 0;
+  background: none; border: 0; border-radius: 4px;
+  color: var(--faint); font: inherit; font-size: 0.9rem; line-height: 1; cursor: pointer;
+}
+.tag .tag-x:hover { color: var(--danger); background: var(--danger-soft); }
+/* A list of tags: wraps, no bullets. */
+.ui-tags { display: flex; flex-wrap: wrap; gap: var(--s2); list-style: none; margin: 0; padding: 0; }
 
 /* ---- Buttons ---------------------------------------------------------- */
 
@@ -416,6 +429,29 @@ input[type="url"], input[type="tel"], select, textarea {
   font-size: 1rem;
   font-variant-numeric: tabular-nums;
 }
+/* Safari draws type=search as a rounded native field with its own inner
+ * padding and a magnifier, so it never matched the other inputs. */
+input[type="search"] { -webkit-appearance: none; appearance: none; }
+input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; }
+/* Native file inputs otherwise render as grey OS chrome on the dark theme. */
+input[type="file"] { color: var(--muted); font-family: var(--font-body); font-size: 0.9rem; max-width: 100%; }
+input[type="file"]::file-selector-button {
+  background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+  border-radius: var(--radius-sm); padding: var(--s2) var(--s3); margin-right: var(--s3);
+  min-height: 44px; font: inherit; cursor: pointer;
+}
+input[type="file"]::file-selector-button:hover { background: var(--surface-3); }
+/* Search bar: <form class="ui-search" role="search"><input type="search"> [select|.btn-icon]</form>.
+ * One row: the input takes the room, a tag select or filter button sits at its end. */
+.ui-search { display: flex; gap: var(--s2); align-items: stretch; margin: 0 0 var(--s3); }
+.ui-search input[type="search"] { flex: 1; min-width: 0; width: auto; }
+.ui-search > select { flex: 0 1 auto; max-width: 40%; }
+.ui-search > .btn-icon { flex: none; height: auto; min-height: 44px; width: 44px;
+  border-color: var(--border); background: var(--surface-2); }
+/* Text for screen readers only. */
+.ui-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
 input[type="checkbox"], input[type="radio"] {
   width: 20px;
   height: 20px;
@@ -471,6 +507,8 @@ tbody tr:last-child td { border-bottom: none; }
 .btn-icon.ok:hover     { color: var(--ok); }
 .btn-icon.danger:hover { color: var(--danger); }
 .btn-icon:disabled { opacity: 0.4; cursor: default; background: transparent; }
+/* A toggle icon (pin, on Kindle, favourite): aria-pressed carries the state. */
+.btn-icon[aria-pressed="true"] { color: var(--violet-bright); }
 
 /* The way back is always on screen: a home-screen app has no browser back. */
 .topbar .topbar-back {
@@ -717,7 +755,11 @@ input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, selec
 @media (pointer: coarse) {
   .btn-sm, .btn-del { min-height: 44px; min-width: 44px; }
   .btn-icon, .topbar-back { width: 44px; height: 44px; }
-  a.tag { display: inline-flex; align-items: center; min-height: 44px; padding: 0 var(--s3); }
+  /* A tag keeps its small label look; only its tap area grows. (It used to grow
+   * into a 44px box, so a row of tag links read as big grey buttons.) Filters
+   * that are tapped often should be .chip in .ui-filters instead. */
+  a.tag, .tag .tag-x { position: relative; }
+  a.tag::after, .tag .tag-x::after { content: ""; position: absolute; inset: -13px -4px; }
   .chip { min-height: 44px; }
   .topbar nav a { min-height: 44px; display: inline-flex; align-items: center; }
 }

@@ -184,3 +184,24 @@ func TestFilterChipsDoNotShrink(t *testing.T) {
 		t.Error(`a chip with aria-current="true" (not only "page") must look current`)
 	}
 }
+
+func TestTagsKeepTheirSizeOnTouch(t *testing.T) {
+	// Regression: on a phone a.tag grew into a 44px grey box, so a row of tag
+	// links read as big buttons and their counts ran into the label.
+	css := cssText(t)
+	if strings.Contains(css, "a.tag { display: inline-flex; align-items: center; min-height: 44px;") {
+		t.Error("a.tag must not become a 44px box on touch; grow its tap area instead")
+	}
+	for _, want := range []string{"a.tag::after", ".tag .tag-x {", `input[type="search"] { -webkit-appearance: none;`, ".ui-search {", `.btn-icon[aria-pressed="true"]`} {
+		if !strings.Contains(css, want) {
+			t.Errorf("ui.css lacks %s", want)
+		}
+	}
+}
+
+func TestBusySubmit(t *testing.T) {
+	js, _ := ui.JS()
+	if !strings.Contains(string(js), "button[data-ui-busy]") {
+		t.Error("ui.js lacks the data-ui-busy double-submit guard")
+	}
+}
