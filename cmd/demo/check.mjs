@@ -1,0 +1,103 @@
+// Browser check for static/ui.js: drives the demo through the Chrome DevTools
+// Protocol (Node 22+, no packages). Run it after changing ui.js:
+//
+//   go run ./cmd/demo -addr 127.0.0.1:8199 &
+//   chrome --headless=new --remote-debugging-port=9333 about:blank &
+//   node cmd/demo/check.mjs "$(curl -s 127.0.0.1:9333/json/list | jq -r '.[] | select(.type=="page") | .webSocketDebuggerUrl' | head -1)"
+//
+// It expects the demo on 127.0.0.1:8199 and exits non-zero on any failure.
+const ws = new WebSocket(process.argv[2]);
+let id = 0;
+const pending = new Map();
+ws.onmessage = (m) => {
+  const d = JSON.parse(m.data);
+  if (d.id && pending.has(d.id)) { pending.get(d.id)(d); pending.delete(d.id); }
+};
+await new Promise((r) => (ws.onopen = r));
+const send = (method, params = {}) => new Promise((r) => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+const ev = async (expr) => (await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true })).result.result.value;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const fails = [];
+const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : `  got ${JSON.stringify(got)} want ${JSON.stringify(want)}`)); if (!ok) fails.push(name); };
+const nav = async (url) => { await send('Page.enable'); await send('Page.navigate', { url }); await sleep(1200); };
+const VK = { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowRight: 39, s: 83, u: 85 };
+const key = async (k, code, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: code || k, windowsVirtualKeyCode: VK[k] || 0, modifiers }); await sleep(350); };
+const topId = () => ev(`(document.querySelector('[data-deck-card]:not(.leaving):not([hidden]):not(.behind)')||{}).getAttribute?.('data-id')`);
+const count = () => ev(`document.querySelector('[data-deck-count]').textContent`);
+
+await send('Emulation.setFocusEmulationEnabled', { enabled: true });
+await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await nav('http://127.0.0.1:8199/triage');
+check('deck starts on card 1', await topId(), '1');
+check('undo disabled at start', await ev(`document.querySelector('[data-deck-undo]').disabled`), true);
+await ev(`document.querySelector('[data-deck-action][data-swipe=right]').click()`); await sleep(400);
+check('keep advances to 2', await topId(), '2');
+check('count drops to 59', await count(), '59');
+await ev(`document.querySelector('[data-deck-undo]').click()`); await sleep(400);
+check('undo brings 1 back', await topId(), '1');
+check('count back to 60', await count(), '60');
+await key('s', 'KeyS');
+check('s skips to 2', await topId(), '2');
+check('skipped card went to the back', await ev(`[...document.querySelectorAll('[data-deck-card]')].pop().getAttribute('data-id')`), '1');
+await key('u', 'KeyU');
+check('u undoes the skip', await topId(), '1');
+await key('ArrowLeft');
+check('ArrowLeft archives -> 2', await topId(), '2');
+
+// swipe right with a mouse drag on the card
+const box = await ev(`(()=>{const r=document.querySelector('[data-deck-card]:not(.leaving):not([hidden]):not(.behind)').getBoundingClientRect();return [r.left+r.width/2, r.top+r.height/2, r.width]})()`);
+const [x, y, w] = box;
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x, y, button: 'left', clickCount: 1 });
+for (let i = 1; i <= 10; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + (w * 0.4 * i) / 10, y, button: 'left', buttons: 1 }); await sleep(16); }
+check('dragging leans right', await ev(`document.querySelector('[data-deck-card][data-lean]')?.getAttribute('data-lean')`), 'right');
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: x + w * 0.4, y, button: 'left', clickCount: 1 });
+await sleep(400);
+check('swipe right decides -> 3', await topId(), '3');
+
+// short drag springs back
+const b2 = await ev(`(()=>{const r=document.querySelector('[data-deck-card]:not(.leaving):not([hidden]):not(.behind)').getBoundingClientRect();return [r.left+r.width/2, r.top+r.height/2]})()`);
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: b2[0], y: b2[1], button: 'left', clickCount: 1 });
+await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: b2[0] - 30, y: b2[1], button: 'left', buttons: 1 });
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: b2[0] - 30, y: b2[1], button: 'left', clickCount: 1 });
+await sleep(400);
+check('short drag keeps card 3', await topId(), '3');
+
+// drain the first page: refill must fetch page 2
+for (let i = 0; i < 10; i++) await key('ArrowRight');
+check('refill fetched page 2 (card 13 present)', await ev(`!!document.querySelector('[data-deck-card][data-id="13"]')`), true);
+
+// list: load more appends on scroll
+await nav('http://127.0.0.1:8199/');
+check('list starts with >=12 (prefetch may add a page)', (await ev(`document.querySelectorAll('#items .item').length`)) >= 12, true);
+await ev(`window.scrollTo(0, document.body.scrollHeight)`); await sleep(1000);
+const n = await ev(`document.querySelectorAll('#items .item').length`);
+check('scroll loaded more (>12)', n > 12, true);
+await ev(`(async()=>{for(let i=0;i<8;i++){window.scrollTo(0,document.body.scrollHeight);await new Promise(r=>setTimeout(r,500))}})()`);
+check('all 60 loaded', await ev(`document.querySelectorAll('#items .item').length`), 60);
+check('link removed at the end', await ev(`!!document.querySelector('a[data-load-more]')`), false);
+
+// menu: opens, outside click closes, Escape closes
+await ev(`document.querySelector('details.menu summary').click()`);
+check('menu opens', await ev(`document.querySelector('details.menu').open`), true);
+await ev(`document.body.click()`);
+check('outside click closes menu', await ev(`document.querySelector('details.menu').open`), false);
+
+// item: sheet + enter-send + back
+await nav('http://127.0.0.1:8199/items/3');
+check('back link present', await ev(`document.querySelector('.topbar .back').getAttribute('href')`), '/');
+await ev(`document.querySelector('[data-sheet-open]').click()`); await sleep(200);
+check('sheet opens', await ev(`document.getElementById('info').open`), true);
+await key('Escape');
+check('Escape closes sheet', await ev(`document.getElementById('info').open`), false);
+await ev(`(()=>{window.__sub=0;const f=document.querySelector('form.form');f.addEventListener('submit',e=>{e.preventDefault();window.__sub++});const t=document.querySelector('textarea');t.focus();t.value='hola'})()`);
+await key('Enter');
+check('Enter submits textarea form', await ev(`window.__sub`), 1);
+await key('Enter', 'Enter', 8);
+check('Shift+Enter does not submit', await ev(`window.__sub`), 1);
+
+// toast API
+check('toast shows', await ev(`(trackerui.toast('hola'), document.querySelector('.toast').textContent)`), 'hola');
+
+console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
+ws.close();
+process.exit(fails.length ? 1 : 0);

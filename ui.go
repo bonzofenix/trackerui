@@ -31,7 +31,7 @@ import (
 	"time"
 )
 
-//go:embed static/ui.css
+//go:embed static/ui.css static/ui.js
 var staticFS embed.FS
 
 // FontLink is the Google Fonts stylesheet the design depends on. Both existing
@@ -79,6 +79,11 @@ type Layout struct {
 	// and links the manifest at ManifestPath, which the app serves with
 	// ManifestHandler. Empty renders none of the three.
 	Icon string
+	// Back, when set, puts a back arrow before the wordmark linking here. Set
+	// it on every page below the top level (a detail or edit page): the way
+	// back must always be on screen, not only in the browser's chrome, which
+	// a home-screen app does not have.
+	Back string
 }
 
 // ThemeColor is the colour browser chrome and a launched home-screen app are
@@ -147,7 +152,8 @@ func ManifestHandler(brand Brand, icon string) http.Handler {
 	})
 }
 
-// StaticHandler serves the shared stylesheet at /static/ui.css.
+// StaticHandler serves the shared stylesheet at /static/ui.css and the shared
+// script at /static/ui.js.
 //
 // The CSS is embedded rather than read from disk so a binary is
 // self-contained; gymtracker learned this the hard way when a missing asset
@@ -168,6 +174,16 @@ var buildTime = time.Now().Unix()
 func StylesheetHref() string {
 	return "/static/ui.css?v=" + itoa(buildTime)
 }
+
+// ScriptHref is the URL of the shared script. The layout loads it on every
+// page, deferred and before Layout.Scripts; it does nothing on a page that
+// uses none of its data-* hooks.
+func ScriptHref() string {
+	return "/static/ui.js?v=" + itoa(buildTime)
+}
+
+// JS returns the raw shared script, for apps that would rather inline it.
+func JS() ([]byte, error) { return staticFS.ReadFile("static/ui.js") }
 
 func itoa(n int64) string {
 	if n == 0 {

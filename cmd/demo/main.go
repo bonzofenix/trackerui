@@ -1,0 +1,116 @@
+// Command demo serves every trackerui pattern on fake data, as the visual
+// reference for the apps and for reviews: go run ./cmd/demo, then open
+// http://127.0.0.1:8099 (-addr to change). Nothing is stored; decisions answer 204.
+package main
+
+import (
+	"embed"
+	"flag"
+	"fmt"
+	"log"
+	"net/http"
+	"strconv"
+
+	ui "github.com/bonzofenix/trackerui"
+)
+
+//go:embed templates/*.html
+var tmplFS embed.FS
+
+type item struct {
+	ID    int
+	Title string
+	Meta  string
+	Done  bool
+}
+
+type page struct {
+	Layout ui.Layout
+	Items  []item
+	Item   item
+	Next   string
+	Total  int
+}
+
+const perPage = 12
+
+var all = func() []item {
+	out := make([]item, 60)
+	for i := range out {
+		out[i] = item{ID: i + 1, Title: fmt.Sprintf("Cosa número %d", i+1),
+			Meta: fmt.Sprintf("%d días · etiqueta", i%9+1), Done: i%7 == 3}
+	}
+	return out
+}()
+
+func nav(cur string) []ui.NavItem {
+	n := []ui.NavItem{{Label: "Lista", Href: "/"}, {Label: "Repasar", Href: "/triage"}, {Label: "Galería", Href: "/gallery"}}
+	for i := range n {
+		n[i].Current = n[i].Href == cur
+	}
+	return n
+}
+
+func layout(title, cur, back string) ui.Layout {
+	return ui.Layout{Title: title, Brand: ui.Brand{Prefix: "DEMO", Suffix: "TRACKER", Href: "/"},
+		Nav: nav(cur), Back: back}
+}
+
+func slice(r *http.Request) ([]item, string) {
+	after, _ := strconv.Atoi(r.URL.Query().Get("after"))
+	if after < 0 || after > len(all) {
+		after = 0
+	}
+	end := min(after+perPage, len(all))
+	next := ""
+	if end < len(all) {
+		next = r.URL.Path + "?after=" + strconv.Itoa(end)
+	}
+	return all[after:end], next
+}
+
+func main() {
+	r, err := ui.NewRenderer(tmplFS, "templates", nil)
+	if err != nil {
+		log.Fatal(err)
+	}
+	show := func(w http.ResponseWriter, name string, p page) {
+		if err := r.Render(w, name, p); err != nil {
+			http.Error(w, err.Error(), 500)
+		}
+	}
+	mux := http.NewServeMux()
+	mux.Handle("GET /static/", ui.StaticHandler())
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, req *http.Request) {
+		items, next := slice(req)
+		show(w, "list", page{Layout: layout("Lista", "/", ""), Items: items, Next: next, Total: len(all)})
+	})
+	mux.HandleFunc("GET /triage", func(w http.ResponseWriter, req *http.Request) {
+		items, next := slice(req)
+		show(w, "triage", page{Layout: layout("Repasar", "/triage", ""), Items: items, Next: next, Total: len(all)})
+	})
+	mux.HandleFunc("GET /gallery", func(w http.ResponseWriter, req *http.Request) {
+		items, next := slice(req)
+		show(w, "gallery", page{Layout: layout("Galería", "/gallery", ""), Items: items, Next: next})
+	})
+	mux.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, req *http.Request) {
+		id, _ := strconv.Atoi(req.PathValue("id"))
+		if id < 1 || id > len(all) {
+			http.NotFound(w, req)
+			return
+		}
+		show(w, "item", page{Layout: layout(all[id-1].Title, "/", "/"), Item: all[id-1]})
+	})
+	mux.HandleFunc("POST /items/{id}/{action}", func(w http.ResponseWriter, req *http.Request) {
+		log.Printf("POST %s", req.URL.Path)
+		if req.Header.Get("Accept") == "application/json" {
+			w.WriteHeader(http.StatusNoContent)
+			return
+		}
+		http.Redirect(w, req, "/", http.StatusSeeOther)
+	})
+	addr := flag.String("addr", "127.0.0.1:8099", "listen address")
+	flag.Parse()
+	log.Printf("trackerui demo on http://%s", *addr)
+	log.Fatal(http.ListenAndServe(*addr, mux))
+}

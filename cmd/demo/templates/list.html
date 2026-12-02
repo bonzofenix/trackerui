@@ -1,0 +1,37 @@
+{{define "content"}}
+<div class="head">
+  <h1>Cosas</h1><span class="count">{{.Total}}</span>
+  <div class="end"><a class="btn btn-sm" href="/items/1">{{icon "plus"}}Nueva</a></div>
+</div>
+<nav class="filters" aria-label="Filtros">
+  <a class="chip" href="/" aria-current="page">Todas <span class="chip-count">{{.Total}}</span></a>
+  <a class="chip" href="/?state=open">Abiertas</a>
+  <a class="chip" href="/?state=done">Hechas</a>
+</nav>
+<ul class="list" id="items">
+  {{range .Items}}
+  <li class="item{{if .Done}} done{{end}}">
+    <div class="item-main">
+      <a class="item-title" href="/items/{{.ID}}">{{.Title}}</a>
+      <div class="item-meta">{{.Meta}}</div>
+    </div>
+    <div class="item-end">
+      <form method="post" action="/items/{{.ID}}/done"><button class="btn-icon ok" aria-label="Hecho">{{icon "check"}}</button></form>
+      <a class="btn-icon" href="/items/{{.ID}}" aria-label="Editar">{{icon "edit"}}</a>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{with .Next}}<a class="load-more" href="{{.}}" data-load-more="#items">Más</a>{{end}}
+{{end}}
+{{define "slot"}}
+<div class="slot">
+  <details class="menu">
+    <summary class="btn-icon" aria-label="Cuenta">{{icon "more"}}</summary>
+    <div class="menu-items">
+      <a href="/tokens">API tokens</a>
+      <form method="post" action="/logout"><button type="submit">Salir</button></form>
+    </div>
+  </details>
+</div>
+{{end}}

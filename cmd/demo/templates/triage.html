@@ -1,0 +1,23 @@
+{{define "content"}}
+<div class="head"><h1>Repasar</h1><span class="count" data-deck-count data-total="{{.Total}}">{{.Total}}</span></div>
+<section class="deck" data-deck aria-label="Cosas para decidir">
+  <div class="deck-stage" data-deck-stage>
+    {{range .Items}}
+    <article class="deck-card" data-deck-card data-id="{{.ID}}">
+      <div class="deck-body"><h2>{{.Title}}</h2><p class="muted">{{.Meta}}</p></div>
+    </article>
+    {{end}}
+    <p class="deck-empty" data-deck-empty hidden>Nada pendiente</p>
+    <noscript><p class="deck-empty"><a href="/">Ver la lista</a></p></noscript>
+  </div>
+  {{with .Next}}<a href="{{.}}" data-deck-more hidden></a>{{end}}
+  <div class="deck-actions">
+    <button type="button" class="deck-btn no" data-deck-action="/items/{id}/archive" data-undo="/items/{id}/restore"
+            data-swipe="left" data-dir="-1" data-key="ArrowLeft x" aria-label="Archivar">{{icon "x"}}</button>
+    <button type="button" class="deck-btn minor" data-deck-undo data-key="u" aria-label="Deshacer" disabled>{{icon "undo"}}</button>
+    <button type="button" class="deck-btn minor" data-deck-skip data-key="s ArrowDown" aria-label="Saltar">{{icon "skip"}}</button>
+    <button type="button" class="deck-btn yes" data-deck-action="/items/{id}/keep" data-undo="/items/{id}/unkeep"
+            data-swipe="right" data-dir="1" data-key="ArrowRight k" aria-label="Quedármela">{{icon "check"}}</button>
+  </div>
+</section>
+{{end}}

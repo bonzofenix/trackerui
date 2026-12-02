@@ -1,0 +1,27 @@
+{{define "content"}}
+<form class="form" method="post" action="/items/{{.Item.ID}}/save">
+  <div class="field">
+    <label for="title">Nombre</label>
+    <input id="title" name="title" type="text" value="{{.Item.Title}}" required>
+  </div>
+  <div class="field-row">
+    <div class="field"><label for="when">Fecha</label><input id="when" name="when" type="date"></div>
+    <div class="field"><label for="kind">Tipo</label>
+      <select id="kind" name="kind"><option>Uno</option><option>Otro</option></select></div>
+  </div>
+  <div class="field">
+    <label for="note">Nota</label>
+    <textarea id="note" name="note" data-enter-send></textarea>
+  </div>
+  <div class="form-actions">
+    <button class="btn" type="submit">Guardar</button>
+    <button class="btn-icon" type="button" data-sheet-open="info" aria-label="Info">{{icon "info"}}</button>
+    <button class="btn-del end" type="submit" formaction="/items/{{.Item.ID}}/delete" aria-label="Borrar">{{icon "trash"}}</button>
+  </div>
+</form>
+<dialog class="sheet" id="info" aria-labelledby="info-h">
+  <div class="sheet-head"><h2 id="info-h">Info</h2>
+    <button class="btn-icon" type="button" data-sheet-close aria-label="Cerrar">{{icon "x"}}</button></div>
+  <div class="sheet-body"><p class="muted">Creada hace {{.Item.ID}} días.</p></div>
+</dialog>
+{{end}}
