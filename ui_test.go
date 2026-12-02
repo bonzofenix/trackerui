@@ -2,6 +2,7 @@ package ui_test
 
 import (
 	"encoding/json"
+	"io"
 	"math"
 	"net/http"
 	"net/http/httptest"
@@ -499,5 +500,34 @@ func TestChipComponent(t *testing.T) {
 		if !strings.Contains(css, want) {
 			t.Errorf("stylesheet is missing %q", want)
 		}
+	}
+}
+
+func TestPartialsAreSharedNotPages(t *testing.T) {
+	fsys := fstest.MapFS{
+		"templates/_menu.html": &fstest.MapFile{Data: []byte(`{{define "slot"}}<div class="slot">menu</div>{{end}}`)},
+		"templates/a.html":     &fstest.MapFile{Data: []byte(`{{define "content"}}<h1>A</h1>{{end}}`)},
+		"templates/b.html": &fstest.MapFile{Data: []byte(`{{define "content"}}<h1>B</h1>{{end}}` +
+			`{{define "slot"}}<div class="slot">own</div>{{end}}`)},
+	}
+	r, err := ui.NewRenderer(fsys, "templates", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a, b strings.Builder
+	if err := r.Render(&a, "a", pageData{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(a.String(), ">menu<") {
+		t.Error("page a lacks the shared slot from _menu.html")
+	}
+	if err := r.Render(&b, "b", pageData{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), ">own<") || strings.Contains(b.String(), ">menu<") {
+		t.Error("a page's own slot must override the partial's")
+	}
+	if err := r.Render(io.Discard, "_menu", pageData{}); err == nil {
+		t.Error("a partial must not be a page")
 	}
 }

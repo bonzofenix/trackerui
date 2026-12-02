@@ -42,9 +42,18 @@ func NewRenderer(fsys fs.FS, dir string, funcs template.FuncMap) (*Renderer, err
 		merged[k] = v
 	}
 
+	// Files named _*.html are partials: parsed into every page, never a page
+	// themselves (a shared {{define "slot"}}, a row the list and a sheet share).
+	var partials []string
+	for _, e := range entries {
+		if !e.IsDir() && strings.HasPrefix(e.Name(), "_") && strings.HasSuffix(e.Name(), ".html") {
+			partials = append(partials, path.Join(dir, e.Name()))
+		}
+	}
+
 	r := &Renderer{pages: map[string]*template.Template{}}
 	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".html") {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".html") || strings.HasPrefix(e.Name(), "_") {
 			continue
 		}
 		name := strings.TrimSuffix(e.Name(), ".html")
@@ -52,6 +61,11 @@ func NewRenderer(fsys fs.FS, dir string, funcs template.FuncMap) (*Renderer, err
 			ParseFS(layoutFS, "templates/layout.html")
 		if err != nil {
 			return nil, fmt.Errorf("parse layout: %w", err)
+		}
+		if len(partials) > 0 {
+			if _, err := t.ParseFS(fsys, partials...); err != nil {
+				return nil, fmt.Errorf("parse partials: %w", err)
+			}
 		}
 		if _, err := t.ParseFS(fsys, path.Join(dir, e.Name())); err != nil {
 			return nil, fmt.Errorf("parse %s: %w", e.Name(), err)
