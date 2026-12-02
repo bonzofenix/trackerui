@@ -5,11 +5,14 @@ package main
 
 import (
 	"embed"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"log"
 	"net/http"
 	"strconv"
+	"sync"
+	"time"
 
 	ui "github.com/bonzofenix/trackerui"
 )
@@ -102,7 +105,22 @@ func main() {
 		}
 		show(w, "item", page{Layout: layout(all[id-1].Title, "/", "/"), Item: all[id-1], Open: req.URL.Query().Has("info")})
 	})
+	// The POSTs as they arrived, for check.mjs: an undo must never reach the server before its action.
+	var mu sync.Mutex
+	var posts []string
+	mux.HandleFunc("GET /_posts", func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		json.NewEncoder(w).Encode(posts)
+	})
 	mux.HandleFunc("POST /items/{id}/{action}", func(w http.ResponseWriter, req *http.Request) {
+		if req.PathValue("id") == "1" && req.PathValue("action") == "keep" {
+			time.Sleep(700 * time.Millisecond) // a slow save: the undo pressed meanwhile has to wait for it
+		}
+		mu.Lock()
+		posts = append(posts, req.URL.Path)
+		mu.Unlock()
 		log.Printf("POST %s %s", req.URL.Path, req.PostFormValue("after")+req.PostFormValue("before"))
 		if req.PathValue("action") == "move" && req.PathValue("id") == "3" { // the sort pattern's error path
 			w.Header().Set("Content-Type", "application/json")

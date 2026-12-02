@@ -298,12 +298,17 @@
       history.push(entry);
       bump(-1);
       draw();
-      post(url).catch(function () {
-        history.splice(history.indexOf(entry), 1);
-        bump(1);
-        putBack(keep, true);
-        draw();
+      // The undo waits for this: an undo that reached the server first would undo nothing.
+      entry.done = post(url).then(function () { return true; }, function () {
+        var i = history.indexOf(entry);
+        if (i >= 0) history.splice(i, 1);
+        if (!entry.undone) {
+          bump(1);
+          putBack(keep, true);
+          draw();
+        }
         toast('No se pudo guardar. Probá de nuevo.', {error: true});
+        return false;
       });
     }
 
@@ -337,10 +342,14 @@
         return;
       }
       if (!entry.undo) { history.push(entry); toast('Esta acción no se puede deshacer'); return; }
+      entry.undone = true;
       putBack(entry.el, true);
       bump(1);
       draw();
-      post(entry.undo).catch(function () {
+      entry.done.then(function (saved) {
+        if (!saved) return;   // the action never happened: nothing to undo
+        return post(entry.undo);
+      }).catch(function () {
         toast('No se pudo deshacer', {error: true});
       });
     }

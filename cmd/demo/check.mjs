@@ -35,6 +35,8 @@ check('keep advances to 2', await topId(), '2');
 check('count drops to 59', await count(), '59');
 await ev(`document.querySelector('[data-ui-deck-undo]').click()`); await sleep(400);
 check('undo brings 1 back', await topId(), '1');
+await sleep(900);
+check('undo waits for its slow action', await ev(`fetch('/_posts').then(r=>r.json()).then(p=>p.filter(x=>x.startsWith('/items/1/')).join(' '))`), '/items/1/keep /items/1/unkeep');
 check('count back to 60', await count(), '60');
 await key('s', 'KeyS');
 check('s skips to 2', await topId(), '2');
