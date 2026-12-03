@@ -206,6 +206,18 @@ func TestBusySubmit(t *testing.T) {
 	}
 }
 
+func TestSortTellsThePageAndRebinds(t *testing.T) {
+	// A page that swaps its list in after a change (booktracker's ⇧) must be
+	// able to make the new list sortable, and to refresh what depends on the
+	// order once a drag is saved.
+	js, _ := ui.JS()
+	for _, want := range []string{"new CustomEvent('ui:sorted'", "sort: Sort", "list.uiSort = true"} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("ui.js lacks %q", want)
+		}
+	}
+}
+
 func TestSectionHeadingsAreNotFlush(t *testing.T) {
 	// Regression: a <h2> right after a form's Save button sat flush against it.
 	if !strings.Contains(cssText(t), "* + h2, * + h3 { margin-top: var(--s6); }") {

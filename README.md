@@ -108,7 +108,10 @@ A failed POST puts the row back with the server's `errors[0]` as a toast. Mark a
 row that must stay put (printing now) with `data-ui-sort-locked`, and content
 inside a row that takes its own presses (a row opened in place) with
 `data-ui-sort-ignore`. No success
-toast: dragging it back is the undo.
+toast: dragging it back is the undo. A saved move fires a bubbling `ui:sorted`
+event on the list (`detail.id` = the moved row) for a page that shows something
+derived from the order. A list swapped in after load (refetched HTML) is made
+sortable with `trackerui.sort(list)`.
 
 ### CRUD form
 

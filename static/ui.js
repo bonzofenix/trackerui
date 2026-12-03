@@ -19,6 +19,7 @@
 //   [data-ui-deck]             the triage deck: one card at a time, swipe, keys, undo
 //   ul[data-ui-sort=URL]       hold a row (or grab its [data-ui-sort-handle]) and drag it;
 //                           on drop POSTs after=<id of the row above> (or before=<id below>)
+//                           then fires ui:sorted; trackerui.sort(list) for a list swapped in later
 //   dialog[data-ui-open]       a sheet the server wants open on load (?part=2, a form error)
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
@@ -465,6 +466,9 @@
   // before=<the row below> when it lands first. A failed POST puts the row back
   // and toasts the server's error. Rows with data-ui-sort-locked do not move. A press inside
   // [data-ui-sort-ignore] (a row opened in place, a 3D view) is that content's, not a drag.
+  // Once the server takes the move the list fires a bubbling `ui:sorted` event
+  // (detail.id = the moved row), so a page can refresh what depends on the order.
+  // A list swapped in after load is made sortable with trackerui.sort(list).
 
   var HOLD = 380;      // ms a row must be held before it lifts
   var SLOP = 8;        // px a finger may wander during the hold
@@ -476,6 +480,8 @@
   }
 
   function Sort(list) {
+    if (list.uiSort) return;   // already sortable
+    list.uiSort = true;
     var url = list.getAttribute('data-ui-sort');
     var st = null;    // {li, id, pointer, startY, timer, lifted, origNext, base, scroll}
 
@@ -547,7 +553,10 @@
         headers: {'Accept': 'application/json', 'Content-Type': 'application/x-www-form-urlencoded'},
         body: body
       }).then(function (r) {
-        if (r.ok) return;
+        if (r.ok) {
+          list.dispatchEvent(new CustomEvent('ui:sorted', {bubbles: true, detail: {id: s.id}}));
+          return;
+        }
         return errorText(r).then(function (t) { throw new Error(t); });
       }).catch(function (err) {
         putBack();
@@ -592,5 +601,5 @@
     if (d.showModal && !d.open) d.showModal();
   });
 
-  window.trackerui = {toast: toast};
+  window.trackerui = {toast: toast, sort: Sort};
 })();
