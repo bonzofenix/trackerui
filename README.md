@@ -104,7 +104,8 @@ Badges follow one formula: solid text colour over the same hue at ~13% alpha.
 Buttons are phototracker's (the family's since v0.4): `.btn` is Barlow
 Condensed, uppercase, white on `--violet-dark` (`--violet` itself is under AA
 with white), 44px tall. `.btn-sm` and `.btn-del` are compact and in the body
-face, sentence case; `.btn-sm` stays 32px on a phone too, and an invisible
+face, sentence case, tracked `0.02em` like `.btn` (phototracker's; v0.4 had
+`normal`); `.btn-sm` stays 32px on a phone too, and an invisible
 `::after` takes its tap area to 44px. A disabled `.btn` (`disabled` or
 `aria-disabled="true"`) keeps its colour, dimmed to half, with no hover and a
 not-allowed cursor: a selection-gated Like still reads as violet, a busy
@@ -150,6 +151,13 @@ document.getElementById('items').addEventListener('ui:loaded', function (e) {
   e.detail.nodes.forEach(wireHover);
 });
 ```
+
+A page that fails to load (the network, a 401 from an expired session, or a
+redirect to a page without the list, as a sign-in page is) does not stop the
+list silently: the link turns into a muted "No se pudo cargar más ·
+reintentar" (`data-ui-error` on it) that retries on a click, and the list fires
+a bubbling `ui:loaderror` (`detail.status` = the HTTP status, 401 for that
+redirect, 0 for the network; `detail.link`).
 
 Order that matters (a print queue, a setlist): `<ul class="ui-list"
 data-ui-sort="/cosas/{id}/move">` with `data-ui-id` on each row. Hold a row and
@@ -208,6 +216,97 @@ swipe or keys, undo instead of confirm:
   the `[data-ui-deck-card]`s of that page it does not already have.
 - The deck needs the script. Link the plain CRUD list from the page for anyone
   without it. No key-hint paragraph: keys live in `data-ui-key` and `aria-label`.
+  `ui.js` copies them into `aria-keyshortcuts` and the button's tooltip
+  ("Quedármela (→, k)").
+
+#### Stamps, labelled buttons, a swipe up (v0.5)
+
+Every deck gets **drag stamps**: as a card is dragged, the word of the action
+the release would take fades in on it (phototracker's KEEP / ARCHIVE), in that
+button's colour, full once the drag passes the threshold. The word is the
+button's `data-ui-stamp`, else its label, else its `aria-label`, so a v0.4 deck
+shows stamps as soon as it bumps; `data-ui-stamp=""` turns one off. A button
+press flies the card off with its stamp too.
+
+**Labelled buttons** are an icon over a short word: put the word in a
+`.ui-deck-label` and the button becomes a rounded square (phototracker's look);
+the `aria-label` can go, the word names it. Keys are unchanged. On a phone the
+row shares its width equally (five fit at 390px).
+
+**A third action**: `data-ui-swipe="up"` on an action button makes a drag up
+press it (and its card fly up). `.ui-deck-btn.accent` colours it violet. A deck
+with one takes vertical drags, so a card whose content is taller than the card
+scrolls instead and swipes up only by button or key. tangotracker's "Repasar":
+
+```html
+<button type="button" class="ui-deck-btn minor" data-ui-deck-skip data-ui-swipe="left" data-ui-key="ArrowLeft n"
+  data-ui-stamp="Ahora no">{{icon "skip"}}<span class="ui-deck-label">Ahora no</span></button>
+<button type="button" class="ui-deck-btn minor" data-ui-deck-undo data-ui-key="u">{{icon "undo"}}<span class="ui-deck-label">Deshacer</span></button>
+<button type="button" class="ui-deck-btn accent" data-ui-deck-action="/clips/{id}/fav" data-ui-undo="/clips/{id}/unfav"
+  data-ui-swipe="up" data-ui-key="ArrowUp f">{{icon "heart"}}<span class="ui-deck-label">Favorito</span></button>
+<button type="button" class="ui-deck-btn yes" data-ui-deck-action="/clips/{id}/practiced" data-ui-undo="/clips/{id}/unpractice"
+  data-ui-swipe="right" data-ui-key="ArrowRight p" data-ui-stamp="Practicado">{{icon "check"}}<span class="ui-deck-label">Practicado</span></button>
+```
+
+(Left there is the skip: "not now", no request. `data-ui-dir` is optional now:
+a button flies the way its `data-ui-swipe` points.)
+
+#### Zoom and info (v0.5, opt-in)
+
+- **Tap to zoom**: `data-ui-deck-zoom` on `[data-ui-deck]`. A tap on the card's
+  picture (its `[data-ui-deck-media]`, else its first `img`) zooms it 2.5x at
+  that point; zoomed, a drag pans it (no swipe) and a tap or Escape fits it
+  again. The next card starts fitted.
+- **Info panel**: a `button[data-ui-deck-info]` (with `data-ui-key="i"`) toggles
+  a panel of the top card's details. The details are the card's own
+  `<template data-ui-deck-info>…</template>` (inert until shown), or, without
+  one, the HTML fragment the button's value URL answers
+  (`data-ui-deck-info="/photos/{id}/info"`, fetched once per card). The panel
+  follows the deck: decide a card and it shows the next one. It has no
+  backdrop and never takes the swipe: on a phone it is a sheet over the lower
+  part of the card (its top still swipes), from 1100px it sits beside the
+  deck. A tap outside it, its ✕ or Escape close it; the deck's buttons do not.
+  A `<dl>` in it is laid out as label / value rows.
+
+```html
+<section class="ui-deck" data-ui-deck data-ui-deck-zoom>
+  <div class="ui-deck-stage" data-ui-deck-stage>
+    <article class="ui-deck-card" data-ui-deck-card data-ui-id="7">
+      <img src="/photos/7/web" alt="IMG_0007" draggable="false">
+      <template data-ui-deck-info><dl><dt>Cámara</dt><dd>X100V</dd></dl></template>
+    </article> …
+  </div>
+  <div class="ui-deck-actions"> …
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-info data-ui-key="i">{{icon "info"}}<span class="ui-deck-label">Info</span></button> …
+  </div>
+</section>
+```
+
+Motion is short (the card flies in 220ms, zoom and the panel take 200ms) and
+off under `prefers-reduced-motion`. Bursts (phototracker's frame strip) stay in
+phototracker.
+
+### Top-bar search
+
+One field in the top bar, after the nav and next to the account menu, on every
+page that sets `Layout.Search`:
+
+```go
+l.Search = &ui.Search{Action: "/search", Value: r.URL.Query().Get("q"),
+	Placeholder: "Buscar clips, profes, tags…"}   // Param "q", Label = Placeholder by default
+```
+
+It renders `<form class="ui-search ui-search-top" action="/search" method="get"
+role="search" data-ui-search>` with a `type="search"` field. `/` focuses it from
+anywhere unless a field has the focus, Escape clears it (a second Escape leaves
+it), Enter searches. On a phone it rests as a 44px magnifier (violet when a
+query is in it) and, while typed in, opens over the whole bar, so the back
+arrow, wordmark, nav and account menu all keep their place at 390px. Leave
+`Search` nil on a page that should not have it (a player). Its `action` is
+root-relative like every other URL: it carries `Layout.Base`, or `WithBase`
+adds the prefix. To put it somewhere else (inside a slot), call
+`{{template "ui-search" .Layout.Search}}` there and leave the field nil. An
+in-page search form gets the `/` key too by carrying `data-ui-search`.
 
 ### Sheet, menu, toast
 
@@ -272,6 +371,9 @@ instead of at the top of it. Nothing reports this.
 
 `.skip-link` — the first focusable element on every page.
 
+`{{define "ui-search"}}` — the layout's search box template. A page or partial
+that defines its own template by that name replaces the box on every page.
+
 The layout also sets `scroll-padding-top: 4.5rem` on `<html>`, so that jumps to
 a fragment clear the sticky top bar. An app with a taller bar should override
 it; one that removes the bar entirely can set it to `0`.
@@ -301,6 +403,55 @@ something the shared sheet styles by element, match or beat its specificity.
   icon (or its label) can use `ui.ManifestHandler` with the options above.
 - **Load more**: a script that re-implemented `data-ui-more` only to hear about
   appended rows can listen for `ui:loaded` instead.
+
+## What belongs in an app
+
+Every UI pattern lives here; an app carries none of its own.
+
+- An app does not override trackerui's classes: `.btn*`, `.chip`, `.tag`,
+  `.badge`, `.card`/`.tile`/`.block`, every `.ui-*`, the type (headings,
+  `.eyebrow`, fonts, letter-spacing), the icons, the top bar. No "kept"
+  blocks that bring back an older look.
+- No local copies of an icon: `{{icon "edit"}}`, `{{icon "download"}}`,
+  `{{icon "trash"}}`, one line style. An icon trackerui lacks is added here.
+- Something trackerui lacks that a second app could use (a pattern, a state, a
+  token) is a PR or an issue on trackerui, not CSS in the app.
+- App CSS is only for widgets no other app would have: a video player's
+  scrubber, a chart, a print's 3D view, a plant's moisture gauge. Its classes
+  carry the app's own prefix, never `ui-`.
+- An adoption PR that ends with less app CSS is the right one.
+
+## Moving an app to v0.5
+
+Additive: bump the pin and nothing changes but the stamps a v0.4 deck now shows
+while dragging (its buttons' `aria-label`s), the tooltips and
+`aria-keyshortcuts` on its deck buttons, and a fly-off for a deck button with
+`data-ui-swipe` but no `data-ui-dir`. Then, per app:
+
+- **Small buttons**: `.btn-sm` and `.btn-del` are tracked `0.02em` now;
+  delete an override that set it (phototracker).
+- **Load more**: a script that toasted or retried a failed `data-ui-more`
+  page can go; listen for `ui:loaderror` if the page must react (sign in again).
+  The toast trackerui showed on that failure is replaced by the link.
+- **tangotracker**: set `Layout.Search` in the layout helper (Action `/search`,
+  Value `Filter.Query`, the placeholder) and nil on the player; delete the
+  `searchbox` template in `_slot.html` and every page, and the `.slot
+  .ui-search` rules in `app.css` (desktop width, the 390px magnifier, hiding
+  `.account` while typing). The "Repasar" deck is the markup above. Its
+  Edit / Download / Delete row uses `{{icon "edit"}}` `{{icon "download"}}`
+  `{{icon "trash"}}` in `.btn-icon`s instead of its solid glyphs.
+- **phototracker**: the swipe deck can move to `data-ui-deck` with
+  `data-ui-deck-zoom`, labelled buttons and an info panel fed by
+  `data-ui-deck-info="/photos/info?id={id}"` (an HTML fragment instead of the
+  JSON `info.js` draws). Bursts (frame strip, ticks) and pinch zoom are not in
+  trackerui: keep `swipe.js` until those are worth porting.
+- **booktracker**, **3d-models** (decks already on `data-ui-deck`): optional —
+  add `data-ui-stamp` where the `aria-label` is not the word wanted on the card,
+  and `.ui-deck-label` words on the buttons. booktracker's library search can
+  become `Layout.Search` if it should be on every page.
+- **videotracker**: its search becomes `Layout.Search` when it moves onto
+  trackerui.
+- **gymtracker**, **foodtracker**, **plants**: nothing to do for v0.5.
 
 ## Releasing, and what a stale branch costs
 

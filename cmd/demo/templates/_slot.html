@@ -1,0 +1,12 @@
+{{/* The account menu, on every page (a partial). */}}
+{{define "slot"}}
+<div class="slot">
+  <details class="ui-menu">
+    <summary class="btn-icon" aria-label="Cuenta">{{icon "more"}}</summary>
+    <div class="ui-menu-items">
+      <a href="/tokens">API tokens</a>
+      <form method="post" action="/logout"><button type="submit">Salir</button></form>
+    </div>
+  </details>
+</div>
+{{end}}

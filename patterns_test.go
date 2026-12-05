@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -131,7 +132,7 @@ func TestPatternNamesAreNamespaced(t *testing.T) {
 		n := m[1]
 		if !strings.HasPrefix(n, "ui-") && !strings.HasPrefix(n, "btn-") && !strings.HasPrefix(n, "topbar") &&
 			n != "behind" && n != "leaving" && n != "yes" && n != "no" && n != "minor" && n != "done" &&
-			n != "ok" && n != "danger" && n != "invalid" {
+			n != "ok" && n != "danger" && n != "invalid" && n != "accent" && n != "slot" {
 			t.Errorf("pattern class .%s is not namespaced", n)
 		}
 	}
@@ -204,7 +205,7 @@ func TestButtonsHavePhototrackersLook(t *testing.T) {
 		}
 	}
 	sm := regexp.MustCompile(`\.btn-sm \{ min-height: 32px;[^}]*\}`).FindString(css)
-	for _, want := range []string{"font-family: var(--font-body)", "text-transform: none", "font-size: 0.8rem"} {
+	for _, want := range []string{"font-family: var(--font-body)", "text-transform: none", "font-size: 0.8rem", "letter-spacing: 0.02em"} {
 		if !strings.Contains(sm, want) {
 			t.Errorf(".btn-sm lacks %q", want)
 		}
@@ -279,5 +280,124 @@ func TestSectionHeadingsAreNotFlush(t *testing.T) {
 	// Regression: a <h2> right after a form's Save button sat flush against it.
 	if !strings.Contains(cssText(t), "* + h2, * + h3 { margin-top: var(--s6); }") {
 		t.Error("a heading after content needs margin-top")
+	}
+}
+
+func TestSearchBoxInTheTopBar(t *testing.T) {
+	out := render(t, "other", pageData{Layout: ui.Layout{Search: &ui.Search{
+		Action: "/search", Value: "boleo", Placeholder: "Buscar clips…"}}})
+	for _, want := range []string{
+		`<form class="ui-search ui-search-top" action="/search" method="get" role="search" data-ui-search>`,
+		`name="q" value="boleo" placeholder="Buscar clips…"`,
+		`aria-label="Buscar clips…"`, // the placeholder names it when Label is empty
+		`aria-keyshortcuts="/"`,
+		`<svg class="ui-icon"`, // inline, so a CSP needs no img-src data:
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("search box lacks %s", want)
+		}
+	}
+	// After the nav, before the slot (the account menu).
+	nav, form, slot := strings.Index(out, "</nav>"), strings.Index(out, `data-ui-search`), strings.Index(out, `class="slot"`)
+	if !(nav < form && form < slot) {
+		t.Errorf("search box must sit between the nav and the slot (nav %d, search %d, slot %d)", nav, form, slot)
+	}
+
+	out = render(t, "home", pageData{Layout: ui.Layout{Search: &ui.Search{Action: "/", Param: "buscar", Label: "Buscar"}}})
+	if !strings.Contains(out, `name="buscar" value="" placeholder=" "`) || !strings.Contains(out, `aria-label="Buscar"`) {
+		t.Error("Param and Label must override q and the placeholder")
+	}
+}
+
+func TestSearchBoxIsLeftOutWithoutSearch(t *testing.T) {
+	// A player page sets no Search; the bar must not carry an empty form.
+	if strings.Contains(render(t, "home", pageData{}), "ui-search") {
+		t.Error("search box rendered without Layout.Search")
+	}
+}
+
+func TestSearchBoxFollowsWithBase(t *testing.T) {
+	r, err := ui.NewRenderer(testFS(), "templates", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := ui.WithBase("/tango", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		r.Render(w, "home", pageData{Layout: ui.Layout{Search: &ui.Search{Action: "/search"}}})
+	}))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest("GET", "/", nil))
+	if !strings.Contains(rec.Body.String(), `action="/tango/search"`) {
+		t.Error("WithBase did not prefix the search action")
+	}
+}
+
+func TestDeckV05IsAdditive(t *testing.T) {
+	// Apps on v0.4 bump without touching their deck markup: the new hooks are
+	// all optional, and the v0.4 ones are still the ones read.
+	js, _ := ui.JS()
+	for _, want := range []string{
+		"[data-ui-deck-stage]", "[data-ui-deck-card]", "data-ui-deck-action", "data-ui-undo", "data-ui-dir",
+		"[data-ui-deck-undo]", "data-ui-deck-skip", "a[data-ui-deck-more]", "data-ui-key", // v0.4
+		"data-ui-stamp", `data-ui-swipe="' + side`, "data-ui-deck-zoom", "button[data-ui-deck-info]", // v0.5
+		"template[data-ui-deck-info]", "form[data-ui-search]",
+	} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("ui.js lacks %s", want)
+		}
+	}
+	css := cssText(t)
+	for _, want := range []string{".ui-deck-stamp {", ".ui-deck-btn:has(> .ui-deck-label)", ".ui-deck-info {",
+		".ui-deck-info[hidden] { display: none; }", ".ui-deck-card.ui-zoomed", ".ui-search-top"} {
+		if !strings.Contains(css, want) {
+			t.Errorf("ui.css lacks %s", want)
+		}
+	}
+}
+
+func TestDeckMotionIsShortAndOptional(t *testing.T) {
+	// Every deck transition is at most 250ms, and reduced motion turns them off.
+	js, _ := ui.JS()
+	for _, m := range regexp.MustCompile(`\.(\d+)s ease`).FindAllStringSubmatch(string(js), -1) {
+		if ms, _ := strconv.Atoi(m[1] + strings.Repeat("0", 3-len(m[1]))); ms > 250 {
+			t.Errorf("ui.js animates for %sms", m[1])
+		}
+	}
+	if !strings.Contains(string(js), "reduceMotion ? 'none'") {
+		t.Error("zoom ignores prefers-reduced-motion")
+	}
+	if !strings.Contains(cssText(t), "@media (prefers-reduced-motion: reduce) {\n  * { animation: none !important; transition: none !important; }") {
+		t.Error("the reduced-motion rule is gone")
+	}
+}
+
+func TestLoadMoreSaysWhenItFails(t *testing.T) {
+	// Regression (tangotracker): a failed page (network, an expired session's
+	// 401 or sign-in redirect) stopped the list with nothing on screen.
+	js, _ := ui.JS()
+	for _, want := range []string{"new CustomEvent('ui:loaderror'", "reintentar", "link.setAttribute('data-ui-error', '')", "doc.uiRedirected ? 401"} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("ui.js lacks %q", want)
+		}
+	}
+	if !strings.Contains(cssText(t), ".ui-more[data-ui-error] {") {
+		t.Error("ui.css does not style the failed load-more link")
+	}
+}
+
+func TestIconsAreOneLineStyle(t *testing.T) {
+	// tangotracker's Edit/Download/Delete row mixed solid and line glyphs: every
+	// icon here is stroked in currentColor and fills nothing.
+	for _, name := range ui.IconNames() {
+		svg := string(ui.Icon(name))
+		if !strings.Contains(svg, `fill="none" stroke="currentColor" stroke-width="2"`) ||
+			strings.Count(svg, "fill=") != 1 {
+			t.Errorf("icon %q is not a line icon", name)
+		}
+	}
+	for _, name := range []string{"edit", "trash", "download"} {
+		if ui.Icon(name) == "" {
+			t.Errorf("no %q icon", name)
+		}
 	}
 }

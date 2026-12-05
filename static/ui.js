@@ -17,7 +17,10 @@
 //   a[data-ui-more=SEL]   fetches its href, appends the new SEL children, loads
 //                           the next one on its own when it scrolls into view;
 //                           then fires ui:loaded on SEL (detail.nodes = the new children)
-//   [data-ui-deck]             the triage deck: one card at a time, swipe, keys, undo
+//   [data-ui-deck]             the triage deck: one card at a time, swipe, keys, undo;
+//                           drag stamps (data-ui-stamp), a swipe up (data-ui-swipe="up"),
+//                           tap-to-zoom (data-ui-deck-zoom), an info panel (button[data-ui-deck-info])
+//   form[data-ui-search]       "/" focuses its field, Escape clears it (Layout.Search)
 //   ul[data-ui-sort=URL]       hold a row (or grab its [data-ui-sort-handle]) and drag it;
 //                           on drop POSTs after=<id of the row above> (or before=<id below>)
 //                           then fires ui:sorted; trackerui.sort(list) for a list swapped in later
@@ -167,12 +170,14 @@
     return new DOMParser().parseFromString(html, 'text/html');
   }
 
+  // fetchPage loads a page as a document. A failure is an Error whose status
+  // is the HTTP status (401: the session expired), or 0 for the network.
   function fetchPage(url) {
     return fetch(url, {credentials: 'same-origin', headers: {'Accept': 'text/html'}})
       .then(function (r) {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.text();
-      }).then(parse);
+        if (!r.ok) { var err = new Error(String(r.status)); err.status = r.status; throw err; }
+        return r.text().then(function (html) { var d = parse(html); d.uiRedirected = r.redirected; return d; });
+      }, function (e) { e.status = 0; throw e; });
   }
 
   function loadMore(link) {
@@ -181,12 +186,14 @@
     var target = document.querySelector(sel);
     if (!target) return;
     link.setAttribute('aria-busy', 'true');
+    if (link.uiIdle !== undefined) { link.innerHTML = link.uiIdle; link.removeAttribute('data-ui-error'); }
     fetchPage(link.href).then(function (doc) {
       var from = doc.querySelector(sel);
+      // A page without the list is not the next page: a sign-in page an
+      // expired session was redirected to, most likely.
+      if (!from) { var err = new Error('no ' + sel); err.status = doc.uiRedirected ? 401 : 200; throw err; }
       var added = [];
-      if (from) {
-        while (from.firstElementChild) added.push(target.appendChild(document.adoptNode(from.firstElementChild)));
-      }
+      while (from.firstElementChild) added.push(target.appendChild(document.adoptNode(from.firstElementChild)));
       var next = doc.querySelector('a[data-ui-more]');
       if (next) {
         link.href = next.getAttribute('href');
@@ -200,9 +207,15 @@
       if (added.length) {
         target.dispatchEvent(new CustomEvent('ui:loaded', {bubbles: true, detail: {nodes: added, more: !!next}}));
       }
-    }).catch(function () {
+    }).catch(function (err) {
+      // Not silently stopping: the link says so and is the retry (a click, or
+      // the observer once it scrolls back into view after a manual retry).
       link.removeAttribute('aria-busy');
-      toast('No se pudo cargar más', {error: true});
+      if (link.uiIdle === undefined) link.uiIdle = link.innerHTML;
+      link.setAttribute('data-ui-error', '');
+      link.innerHTML = '<span>No se pudo cargar más · </span><span class="ui-more-retry">reintentar</span>';
+      target.dispatchEvent(new CustomEvent('ui:loaderror', {bubbles: true,
+        detail: {status: err && err.status !== undefined ? err.status : 0, link: link}}));
     });
   }
 
@@ -223,9 +236,45 @@
     loadMore(link);
   });
 
+  // ---- search ---------------------------------------------------------------
+  //
+  // form[data-ui-search] (the top-bar box, Layout.Search): "/" focuses its
+  // field from anywhere unless a field already has the focus; Escape in it
+  // clears the query, and on an empty field hands the focus back to the page.
+
+  function searchField() {
+    var all = document.querySelectorAll('form[data-ui-search] input[type="search"], form[data-ui-search] input[type="text"]');
+    for (var i = 0; i < all.length; i++) if (all[i].getClientRects().length) return all[i];
+    return null;
+  }
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === '/' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.defaultPrevented &&
+        !typing(document.activeElement) && !modalOpen()) {
+      var f = searchField();
+      if (!f) return;
+      e.preventDefault();
+      f.focus();
+      f.select();
+      return;
+    }
+    var t = e.target;
+    if (e.key === 'Escape' && t.matches && t.matches('form[data-ui-search] input')) {
+      e.preventDefault();
+      if (t.value) t.value = ''; else t.blur();
+    }
+  });
+
   // ---- deck -----------------------------------------------------------------
 
-  var THRESHOLD = 0.25;   // share of the card's width a drag must cover to count
+  var THRESHOLD = 0.25;   // share of the card's width (height, going up) a drag must cover to count
+  var TAP = 6;            // px a tap may wander; past it a press is a drag
+  var ZOOM = 2.5;         // tap-to-zoom scale
+  var uid = 0;
+  var X_ICON = '<svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" ' +
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>';
+  var ARROWS = {ArrowLeft: '←', ArrowRight: '→', ArrowUp: '↑', ArrowDown: '↓'};
 
   function post(url) {
     return fetch(url, {
@@ -243,6 +292,26 @@
     return tpl.replace(/\{id\}/g, encodeURIComponent(id));
   }
 
+  // label is a deck button's word: its visible .ui-deck-label, else its aria-label.
+  function label(b) {
+    if (!b) return '';
+    var l = b.querySelector('.ui-deck-label');
+    return ((l && l.textContent) || b.getAttribute('aria-label') || '').trim();
+  }
+
+  // dirOf is the way a button sends the card off: 1 right, -1 left, 'up', 0 nowhere.
+  function dirOf(b) {
+    var s = b.getAttribute('data-ui-swipe');
+    if (s === 'up') return 'up';
+    var d = parseInt(b.getAttribute('data-ui-dir') || '', 10);
+    if (!isNaN(d)) return d;
+    return s === 'right' ? 1 : s === 'left' ? -1 : 0;
+  }
+
+  function sideOf(dir) {
+    return dir === 'up' ? 'up' : dir > 0 ? 'right' : dir < 0 ? 'left' : '';
+  }
+
   function Deck(root) {
     var stage = root.querySelector('[data-ui-deck-stage]');
     var empty = root.querySelector('[data-ui-deck-empty]');
@@ -250,8 +319,13 @@
     // The count usually sits in the page head, outside the deck.
     var count = root.querySelector('[data-ui-deck-count]') || document.querySelector('[data-ui-deck-count]');
     var undoBtn = root.querySelector('[data-ui-deck-undo]');
+    var infoBtn = root.querySelector('button[data-ui-deck-info]');
+    var zoomable = root.hasAttribute('data-ui-deck-zoom');
     var history = [];
     var loading = false;
+    var panel = null, panelBody = null, infoFor = null, infoCache = {};
+
+    if (bySwipe('up')) root.classList.add('ui-deck-up');
 
     function cards() {
       return Array.prototype.filter.call(stage.querySelectorAll('[data-ui-deck-card]'), function (c) {
@@ -268,17 +342,21 @@
         c.hidden = i > 1;
         c.style.transform = '';
         c.removeAttribute('data-ui-lean');
+        stampOff(c);
+        if (i !== 0 && c.uiZoom) zoom(c, false);
         if (i === 0) c.removeAttribute('aria-hidden'); else c.setAttribute('aria-hidden', 'true');
       });
+      if (list[0]) touch(list[0]);
       if (empty) empty.hidden = list.length > 0;
       if (count) {
         var n = parseInt(count.getAttribute('data-ui-total') || '', 10);
         count.textContent = isNaN(n) ? String(list.length) : String(Math.max(0, n));
       }
       if (undoBtn) undoBtn.disabled = history.length === 0;
-      root.querySelectorAll('[data-ui-deck-action],[data-ui-deck-skip]').forEach(function (b) {
+      root.querySelectorAll('[data-ui-deck-action],[data-ui-deck-skip],button[data-ui-deck-info]').forEach(function (b) {
         b.disabled = list.length === 0;
       });
+      if (list.length) showInfo(); else closeInfo();
       if (list.length < 3) refill();
     }
 
@@ -304,14 +382,173 @@
       }).catch(function () { loading = false; });
     }
 
+    // ---- stamps: the word of the action a release would take, fading in with the drag
+
+    function stampOn(card, btn, side, v) {
+      var text = btn && side && v > 0 ? (btn.hasAttribute('data-ui-stamp') ? btn.getAttribute('data-ui-stamp') : label(btn)) : '';
+      var s = card.uiStamp;
+      if (!text) { if (s) s.style.opacity = '0'; return; }
+      if (!s) {
+        s = card.uiStamp = document.createElement('span');
+        s.className = 'ui-deck-stamp';
+        s.setAttribute('aria-hidden', 'true');
+        card.appendChild(s);
+      }
+      if (s.textContent !== text || s.getAttribute('data-ui-side') !== side) {
+        s.textContent = text;
+        s.setAttribute('data-ui-side', side);
+        s.style.color = getComputedStyle(btn).color;
+      }
+      s.style.transition = 'none';
+      // The card may be scrolled: the stamp stays where the eye is.
+      s.style.top = (side === 'up' ? card.scrollTop + card.clientHeight - s.offsetHeight - 24 : card.scrollTop + 16) + 'px';
+      s.style.opacity = String(v);
+    }
+
+    function stampOff(card, fade) {
+      var s = card.uiStamp;
+      if (!s) return;
+      s.style.transition = fade && !reduceMotion ? 'opacity .18s ease-out' : 'none';
+      s.style.opacity = '0';
+    }
+
+    // ---- zoom (data-ui-deck-zoom): a tap zooms the picture at that point, a drag pans, a tap fits
+
+    function media(card) {
+      return zoomable ? card.querySelector('[data-ui-deck-media]') || card.querySelector('img') : null;
+    }
+
+    // touch says which drags the browser keeps: none while zoomed (they pan);
+    // pan-y for a card whose content scrolls in a deck that swipes up.
+    function touch(card) {
+      card.style.touchAction = card.uiZoom ? 'none' :
+        root.classList.contains('ui-deck-up') && card.scrollHeight > card.clientHeight + 1 ? 'pan-y' : '';
+    }
+
+    function pan(card, tx, ty) {
+      var z = card.uiZoom, m = z.m;
+      var limX = Math.max(0, (m.offsetWidth * ZOOM - card.clientWidth) / 2);
+      var limY = Math.max(0, (m.offsetHeight * ZOOM - card.clientHeight) / 2);
+      z.tx = Math.min(limX, Math.max(-limX, tx));
+      z.ty = Math.min(limY, Math.max(-limY, ty));
+      m.style.transform = 'translate(' + z.tx + 'px,' + z.ty + 'px) scale(' + ZOOM + ')';
+    }
+
+    function zoom(card, on, x, y) {
+      var m = on ? media(card) : card.uiZoom && card.uiZoom.m;
+      if (!m) return;
+      m.style.transition = reduceMotion ? 'none' : 'transform .2s ease-out';
+      if (!on) {
+        card.uiZoom = null;
+        m.style.transform = '';
+        card.classList.remove('ui-zoomed');
+        touch(card);
+        return;
+      }
+      var r = m.getBoundingClientRect();
+      card.uiZoom = {m: m, tx: 0, ty: 0};
+      card.classList.add('ui-zoomed');
+      touch(card);
+      // Keep the tapped point under the finger.
+      pan(card, (x - r.left - r.width / 2) * (1 - ZOOM), (y - r.top - r.height / 2) * (1 - ZOOM));
+    }
+
+    // ---- info panel (button[data-ui-deck-info]): the top card's details, following it
+
+    function infoOpen() { return !!panel && !panel.hidden; }
+
+    function openInfo() {
+      if (!panel) {
+        panel = root.querySelector('[data-ui-deck-info-panel]');
+        if (!panel) {
+          panel = document.createElement('aside');
+          panel.className = 'ui-deck-info';
+          panel.setAttribute('data-ui-deck-info-panel', '');
+          panel.innerHTML = '<button type="button" class="btn-icon ui-deck-info-close" data-ui-deck-info-close aria-label="Cerrar">' +
+            X_ICON + '</button><div class="ui-deck-info-body" data-ui-deck-info-body></div>';
+          stage.appendChild(panel);
+        }
+        if (!panel.getAttribute('aria-label')) panel.setAttribute('aria-label', label(infoBtn) || 'Info');
+        if (!panel.id) panel.id = 'ui-deck-info-' + (++uid);
+        infoBtn.setAttribute('aria-controls', panel.id);
+        panelBody = panel.querySelector('[data-ui-deck-info-body]') || panel;
+      }
+      panel.hidden = false;
+      infoBtn.setAttribute('aria-expanded', 'true');
+      infoFor = null;
+      showInfo();
+    }
+
+    function closeInfo() {
+      if (!infoOpen()) return;
+      panel.hidden = true;
+      infoBtn.setAttribute('aria-expanded', 'false');
+    }
+
+    // showInfo fills the panel for the card on top: its <template data-ui-deck-info>,
+    // else the HTML fragment at the button's data-ui-deck-info URL ({id} = the card's).
+    function showInfo() {
+      if (!infoOpen()) return;
+      var card = top();
+      if (!card || card === infoFor) return;
+      infoFor = card;
+      panelBody.removeAttribute('aria-busy');
+      var tpl = card.querySelector('template[data-ui-deck-info]');
+      if (tpl) {
+        panelBody.textContent = '';
+        panelBody.appendChild(tpl.content.cloneNode(true));
+        return;
+      }
+      var url = infoBtn.getAttribute('data-ui-deck-info');
+      var id = card.getAttribute('data-ui-id');
+      if (!url) { panelBody.textContent = ''; return; }
+      if (infoCache[id] !== undefined) { panelBody.innerHTML = infoCache[id]; return; }
+      panelBody.setAttribute('aria-busy', 'true');
+      fetch(fill(url, id), {credentials: 'same-origin', headers: {'Accept': 'text/html'}}).then(function (r) {
+        if (!r.ok) throw new Error(String(r.status));
+        return r.text();
+      }).then(function (html) {
+        infoCache[id] = html;
+        if (infoFor === card) { panelBody.removeAttribute('aria-busy'); panelBody.innerHTML = html; }
+      }).catch(function () {
+        if (infoFor === card) { panelBody.removeAttribute('aria-busy'); panelBody.textContent = 'No se pudo cargar'; }
+      });
+    }
+
+    if (infoBtn) {
+      infoBtn.setAttribute('aria-expanded', 'false');
+      // A tap outside the panel closes it. Watched, not intercepted, and a drag
+      // (a swipe of the card) is no tap, so swiping leaves it open on the next
+      // card. The deck's own buttons keep it open too.
+      var down = null;
+      document.addEventListener('pointerdown', function (e) {
+        down = {x: e.clientX, y: e.clientY, t: e.target};
+      }, true);
+      document.addEventListener('pointerup', function (e) {
+        var d = down;
+        down = null;
+        if (!d || !infoOpen() || !d.t.closest) return;
+        if (Math.abs(e.clientX - d.x) > TAP || Math.abs(e.clientY - d.y) > TAP) return;
+        if (d.t.closest('[data-ui-deck-info-panel]') || (root.contains(d.t) && d.t.closest('button'))) return;
+        closeInfo();
+      }, true);
+    }
+
+    // ---- deciding
+
     function fly(el, dir) {
       el.classList.add('leaving');
       var gone = function () { if (el.parentNode) el.parentNode.removeChild(el); };
       if (reduceMotion || !dir) { gone(); return; }
-      el.style.transition = 'transform .22s ease-out, opacity .22s ease-out';
-      el.style.transform = 'translateX(' + (dir * 130) + '%) rotate(' + (dir * 14) + 'deg)';
-      el.style.opacity = '0';
+      away(el, dir);
       setTimeout(gone, 240);
+    }
+
+    function away(el, dir) {
+      el.style.transition = 'transform .22s ease-out, opacity .22s ease-out';
+      el.style.transform = dir === 'up' ? 'translateY(-115%) scale(0.96)' :
+        'translateX(' + (dir * 130) + '%) rotate(' + (dir * 14) + 'deg)';
+      el.style.opacity = '0';
     }
 
     function putBack(el, atTop) {
@@ -326,11 +563,13 @@
     function act(btn, dir) {
       var card = top();
       if (!card || btn.disabled) return;
+      if (dir === undefined) dir = dirOf(btn);
       var id = card.getAttribute('data-ui-id');
       var url = fill(btn.getAttribute('data-ui-deck-action'), id);
       var undo = btn.getAttribute('data-ui-undo');
       var keep = card;
-      fly(card, dir || parseInt(btn.getAttribute('data-ui-dir') || '0', 10));
+      stampOn(card, btn, sideOf(dir), 1);
+      fly(card, dir);
       var entry = {el: keep, undo: undo ? fill(undo, id) : null, kind: 'action'};
       history.push(entry);
       bump(-1);
@@ -349,17 +588,16 @@
       });
     }
 
-    // skip sends the top card to the back. From a swipe it flies out first so
-    // the gesture reads the same as an action.
-    function skip(dir) {
+    // skip sends the top card to the back. With a direction it flies out first
+    // so the gesture reads the same as an action.
+    function skip(dir, btn) {
       var card = top();
       if (!card) return;
       history.push({el: card, kind: 'skip'});
       if (dir && !reduceMotion && cards().length > 1) {
+        if (btn) stampOn(card, btn, sideOf(dir), 1);
         card.classList.add('leaving');
-        card.style.transition = 'transform .22s ease-out, opacity .22s ease-out';
-        card.style.transform = 'translateX(' + (dir * 130) + '%) rotate(' + (dir * 14) + 'deg)';
-        card.style.opacity = '0';
+        away(card, dir);
         draw();
         setTimeout(function () {
           if (card.classList.contains('leaving')) { putBack(card, false); draw(); }  // unless undone meanwhile
@@ -391,36 +629,59 @@
       });
     }
 
-    // bySwipe is the button a swipe in that direction presses: an action, or
-    // the skip button ("keep, next" with no request).
+    // bySwipe is the button a swipe that way presses ('right', 'left', 'up',
+    // or a sign): an action, or the skip button ("keep, next" with no request).
     function bySwipe(dir) {
-      var side = dir > 0 ? 'right' : 'left';
+      var side = typeof dir === 'string' ? dir : dir > 0 ? 'right' : 'left';
       return root.querySelector('[data-ui-deck-action][data-ui-swipe="' + side + '"],[data-ui-deck-skip][data-ui-swipe="' + side + '"]');
     }
 
     function press(btn, dir) {
-      if (btn.hasAttribute('data-ui-deck-skip')) skip(dir); else act(btn, dir);
+      if (btn.hasAttribute('data-ui-deck-skip')) skip(dir, btn); else act(btn, dir);
     }
 
-    // ---- drag: horizontal is ours, vertical scrolls the card (touch-action: pan-y)
+    // ---- drag: sideways (and up, when a button takes it) is ours; a card's
+    // vertical scroll stays the browser's (touch-action)
     var drag = null;
+
+    // gesture reads a drag: which way it goes, how far, how far it must go.
+    function gesture(d) {
+      var upward = -d.dy > Math.abs(d.dx) && !!bySwipe('up');
+      var side = upward ? 'up' : d.dx > 0 ? 'right' : 'left';
+      return {side: side, dist: upward ? -d.dy : Math.abs(d.dx), span: (upward ? d.h : d.w) * THRESHOLD, btn: bySwipe(side)};
+    }
 
     stage.addEventListener('pointerdown', function (e) {
       var card = top();
       if (!card || !card.contains(e.target) || e.button > 0) return;
       if (e.target.closest('a,button,input,select,textarea,summary')) return;
-      drag = {card: card, x: e.clientX, y: e.clientY, dx: 0, id: e.pointerId, w: card.offsetWidth};
-      card.style.transition = 'none';
+      drag = {card: card, x: e.clientX, y: e.clientY, dx: 0, dy: 0, id: e.pointerId,
+        w: card.offsetWidth, h: card.offsetHeight, pan: !!card.uiZoom, info: infoOpen()};
+      if (drag.pan) {
+        drag.tx = card.uiZoom.tx;
+        drag.ty = card.uiZoom.ty;
+        card.uiZoom.m.style.transition = 'none';
+      } else {
+        card.style.transition = 'none';
+      }
     });
 
     stage.addEventListener('pointermove', function (e) {
       if (!drag || e.pointerId !== drag.id) return;
       drag.dx = e.clientX - drag.x;
-      if (Math.abs(drag.dx) < 6) return;
-      if (!drag.captured) { try { drag.card.setPointerCapture(e.pointerId); } catch (_) {} drag.captured = true; }
-      drag.card.style.transform = 'translateX(' + drag.dx + 'px) rotate(' + (drag.dx / drag.w * 10) + 'deg)';
-      var lean = Math.abs(drag.dx) > drag.w * THRESHOLD ? (drag.dx > 0 ? 'right' : 'left') : '';
-      if (lean && bySwipe(drag.dx)) drag.card.setAttribute('data-ui-lean', lean);
+      drag.dy = e.clientY - drag.y;
+      var up = !!bySwipe('up');
+      if (!drag.moved) {
+        if (Math.abs(drag.dx) < TAP && (!(up || drag.pan) || Math.abs(drag.dy) < TAP)) return;
+        drag.moved = true;
+        try { drag.card.setPointerCapture(e.pointerId); } catch (_) {}
+      }
+      if (drag.pan) { pan(drag.card, drag.tx + drag.dx, drag.ty + drag.dy); return; }
+      drag.card.style.transform = 'translate(' + drag.dx + 'px,' + (up ? Math.min(0, drag.dy) : 0) + 'px) rotate(' +
+        (drag.dx / drag.w * 10) + 'deg)';
+      var g = gesture(drag);
+      stampOn(drag.card, g.btn, g.side, g.btn ? Math.min(g.dist / g.span, 1) : 0);
+      if (g.btn && g.dist > g.span) drag.card.setAttribute('data-ui-lean', g.side);
       else drag.card.removeAttribute('data-ui-lean');
     });
 
@@ -428,27 +689,58 @@
       if (!drag || e.pointerId !== drag.id) return;
       var d = drag;
       drag = null;
-      var btn = !cancelled && Math.abs(d.dx) > d.w * THRESHOLD ? bySwipe(d.dx) : null;
-      if (btn) { press(btn, d.dx > 0 ? 1 : -1); return; }
+      if (d.pan) {   // zoomed: a drag panned; a tap fits the picture again
+        if (!d.moved && !cancelled && !d.info) zoom(d.card, false);
+        return;
+      }
+      if (d.moved && !cancelled) {
+        var g = gesture(d);
+        if (g.btn && g.dist > g.span) { press(g.btn, g.side === 'up' ? 'up' : g.side === 'right' ? 1 : -1); return; }
+      }
+      if (!d.moved && !cancelled && !d.info) tap(d.card, e);
       d.card.style.transition = reduceMotion ? 'none' : 'transform .18s ease-out';
       d.card.style.transform = '';
       d.card.removeAttribute('data-ui-lean');
+      stampOff(d.card, true);
     }
     stage.addEventListener('pointerup', function (e) { lift(e, false); });
     stage.addEventListener('pointercancel', function (e) { lift(e, true); });
+
+    // A tap on the card's picture zooms it there.
+    function tap(card, e) {
+      var m = media(card);
+      if (!m) return;
+      var r = m.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) return;
+      zoom(card, true, e.clientX, e.clientY);
+    }
 
     // ---- buttons and keys
     root.addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b || !root.contains(b)) return;
       if (b.hasAttribute('data-ui-deck-action')) { e.preventDefault(); act(b); }
-      else if (b.hasAttribute('data-ui-deck-skip')) { e.preventDefault(); skip(); }
+      else if (b.hasAttribute('data-ui-deck-skip')) { e.preventDefault(); skip(b.hasAttribute('data-ui-swipe') ? dirOf(b) : 0, b); }
       else if (b.hasAttribute('data-ui-deck-undo')) { e.preventDefault(); undo(); }
+      else if (b === infoBtn) { e.preventDefault(); if (infoOpen()) closeInfo(); else openInfo(); }
+      else if (b.hasAttribute('data-ui-deck-info-close')) { e.preventDefault(); closeInfo(); }
     });
 
     var keyed = root.querySelectorAll('[data-ui-key]');
+    // The keys are the buttons' own: say them to assistive tech and in the tooltip.
+    keyed.forEach(function (b) {
+      var keys = b.getAttribute('data-ui-key').split(/\s+/).filter(Boolean);
+      if (!b.hasAttribute('aria-keyshortcuts')) b.setAttribute('aria-keyshortcuts', keys.join(' '));
+      if (!b.title && label(b)) b.title = label(b) + ' (' + keys.map(function (k) { return ARROWS[k] || k; }).join(', ') + ')';
+    });
     document.addEventListener('keydown', function (e) {
       if (e.metaKey || e.ctrlKey || e.altKey || e.defaultPrevented || typing(document.activeElement) || modalOpen()) return;
+      if (e.key === 'Escape') {
+        var c = top();
+        if (infoOpen()) { e.preventDefault(); closeInfo(); }
+        else if (c && c.uiZoom) { e.preventDefault(); zoom(c, false); }
+        return;
+      }
       for (var i = 0; i < keyed.length; i++) {
         var keys = keyed[i].getAttribute('data-ui-key').split(/\s+/);
         if (keys.indexOf(e.key) === -1) continue;
