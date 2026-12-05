@@ -32,7 +32,7 @@ import (
 	"time"
 )
 
-//go:embed static/ui.css static/ui.js static/ui-fonts
+//go:embed static/ui.css static/ui.js static/ui-passkey.js static/ui-fonts
 var staticFS embed.FS
 
 // FontLink used to be the Google Fonts <link> triplet. The fonts are
@@ -59,6 +59,10 @@ type NavItem struct {
 	Href  string
 	// Current marks the active page so the bar can highlight it.
 	Current bool
+	// Icon, when set, draws the link as that icon ({{icon}} name), with Label
+	// as its aria-label and tooltip: tangotracker's icon nav. A nav with
+	// icons also puts the wordmark's initials in its place on a phone.
+	Icon string
 }
 
 // Brand is the split-accent wordmark: Prefix in plain text, Suffix in the
@@ -108,6 +112,37 @@ type Layout struct {
 	// before the slot (the account menu). Set it on every page of an app that
 	// searches; leave it nil on a page that should not have one (a player).
 	Search *Search
+	// Account, when set, renders the account menu at the right of the top bar
+	// (details.ui-menu: the address, Links, sign out), unless the page or a
+	// partial defines a non-empty "slot". Leave it nil on the sign-in page.
+	Account *Account
+	// Lang is the page's language, <html lang>: "es" or "en". Empty is "en".
+	// It words what the layout says itself ("Saltar al contenido", the back
+	// arrow's "Volver", the account menu), and ui.js and ui-passkey.js word
+	// their messages by it (the nearest [lang]).
+	Lang string
+}
+
+// NavIcons reports whether any nav item is drawn as an icon.
+func (l Layout) NavIcons() bool {
+	for _, n := range l.Nav {
+		if n.Icon != "" {
+			return true
+		}
+	}
+	return false
+}
+
+// Initials are the wordmark's first letters, plain and accent ("T", "T"),
+// the short brand a phone shows beside an icon nav.
+func (b Brand) Initials() [2]string {
+	first := func(s string) string {
+		for _, r := range s {
+			return string(r)
+		}
+		return ""
+	}
+	return [2]string{first(b.Prefix), first(b.Suffix)}
 }
 
 // Search is the top-bar search box: a GET form with one search field. "/"
@@ -127,6 +162,19 @@ type Search struct {
 	// Label is the field's accessible name; empty uses Placeholder.
 	Label string
 }
+
+// PasskeyScriptPath is where the passkey ceremony script is served. ui.js
+// loads it on its own, from next to itself, when a page has a
+// [data-ui-passkey] button (the ui-signin and ui-tokens partials). An app that
+// mounts StaticHandler on all of /static/ serves it already; one that mounts
+// ui.css and ui.js on their exact paths mounts this one too, on the public mux
+// (the sign-in page needs it before anyone is signed in):
+//
+//	public.Handle("GET "+ui.PasskeyScriptPath, ui.StaticHandler())
+const PasskeyScriptPath = "/static/ui-passkey.js"
+
+// PasskeyJS returns the raw passkey script.
+func PasskeyJS() ([]byte, error) { return staticFS.ReadFile("static/ui-passkey.js") }
 
 // ThemeColor is the colour browser chrome and a launched home-screen app are
 // painted with. The layout's theme-color meta and the manifest both read it,

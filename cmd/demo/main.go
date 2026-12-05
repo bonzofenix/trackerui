@@ -4,13 +4,18 @@
 package main
 
 import (
+	"crypto/rand"
 	"embed"
+	"encoding/base64"
 	"encoding/json"
 	"flag"
 	"fmt"
+	"io"
 	"log"
+	"net"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -37,6 +42,8 @@ type page struct {
 	Total  int
 	Open   bool // ?info opens the sheet on load (data-ui-open)
 	Icons  []string
+	SignIn ui.SignIn
+	Access ui.Access
 }
 
 const perPage = 12
@@ -50,20 +57,89 @@ var all = func() []item {
 	return out
 }()
 
-func nav(cur string) []ui.NavItem {
-	n := []ui.NavItem{{Label: "Lista", Href: "/"}, {Label: "Repasar", Href: "/triage"}, {Label: "Fotos", Href: "/deck"},
-		{Label: "Galería", Href: "/gallery"}, {Label: "Kit", Href: "/kit"}}
+// nav is text, or icons (tangotracker's) once a page was opened with
+// ?nav=icons (a cookie keeps it; ?nav=text goes back).
+func nav(r *http.Request, cur string) []ui.NavItem {
+	n := []ui.NavItem{{Label: "Lista", Href: "/", Icon: "list"}, {Label: "Repasar", Href: "/triage", Icon: "select"},
+		{Label: "Fotos", Href: "/deck", Icon: "heart"}, {Label: "Galería", Href: "/gallery", Icon: "grid"},
+		{Label: "Historial", Href: "/kit?h", Icon: "history"}, {Label: "Kit", Href: "/kit", Icon: "library"}}
+	icons := r.URL.Query().Get("nav") == "icons"
+	if c, err := r.Cookie("nav"); err == nil && r.URL.Query().Get("nav") == "" {
+		icons = c.Value == "icons"
+	}
 	for i := range n {
 		n[i].Current = n[i].Href == cur
+		if !icons {
+			n[i].Icon = ""
+		}
+	}
+	if !icons {
+		n = append(n[:4], n[5])
 	}
 	return n
 }
 
-// layout puts the search box on every page; the photo deck drops it (a page
-// that is all card, like a player).
-func layout(title, cur, back string) ui.Layout {
+// navCookie remembers ?nav= for the pages after it.
+func navCookie(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if v := r.URL.Query().Get("nav"); v != "" {
+			http.SetCookie(w, &http.Cookie{Name: "nav", Value: v, Path: "/"})
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+// layout puts the search box and the account menu on every page; the photo
+// deck drops the search (a page that is all card, like a player).
+func layout(r *http.Request, title, cur, back string) ui.Layout {
 	return ui.Layout{Title: title, Brand: ui.Brand{Prefix: "DEMO", Suffix: "TRACKER", Href: "/"},
-		Nav: nav(cur), Back: back, Search: &ui.Search{Action: "/", Placeholder: "Buscar cosas…"}}
+		Nav: nav(r, cur), Back: back, Search: &ui.Search{Action: "/", Placeholder: "Buscar cosas…"}, Lang: "es",
+		Account: &ui.Account{Email: "alan@example.com", Logout: "/logout",
+			Links: []ui.NavItem{{Label: "Acceso y tokens", Href: "/tokens", Current: cur == "/tokens"}}}}
+}
+
+// signedOut is the sign-in page's layout: no nav, search or account.
+func signedOut() ui.Layout {
+	return ui.Layout{Title: "Entrar", Brand: ui.Brand{Prefix: "DEMO", Suffix: "TRACKER", Href: "/"}, Lang: "es"}
+}
+
+func b64(n int) string {
+	b := make([]byte, n)
+	rand.Read(b)
+	return base64.RawURLEncoding.EncodeToString(b)
+}
+
+// rpID is the WebAuthn relying party: the host without the port. A browser
+// refuses an IP address, so the passkey checks run on localhost.
+func rpID(r *http.Request) string {
+	h, _, err := net.SplitHostPort(r.Host)
+	if err != nil {
+		return r.Host
+	}
+	return h
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(v)
+}
+
+// creation and assertion are go-webauthn's begin answers, trimmed to what a
+// browser needs. The demo verifies nothing: it only answers in the shapes the
+// apps' servers do.
+func creation(r *http.Request) map[string]any {
+	return map[string]any{"publicKey": map[string]any{
+		"challenge": b64(32), "rp": map[string]any{"id": rpID(r), "name": "Demo"},
+		"user":                   map[string]any{"id": b64(16), "name": "alan", "displayName": "Alan"},
+		"pubKeyCredParams":       []map[string]any{{"type": "public-key", "alg": -7}, {"type": "public-key", "alg": -257}},
+		"authenticatorSelection": map[string]any{"residentKey": "preferred", "userVerification": "preferred"},
+		"timeout":                60000, "excludeCredentials": []any{}}}
+}
+
+func assertion(r *http.Request) map[string]any {
+	return map[string]any{"publicKey": map[string]any{"challenge": b64(32), "rpId": rpID(r),
+		"allowCredentials": []any{}, "userVerification": "preferred", "timeout": 60000}}
 }
 
 // slice is one page of the items whose title has ?q=.
@@ -108,6 +184,23 @@ func photo(id int) string {
 		h, (h+40)%360, (h+180)%360, id)
 }
 
+// tokens is the access page's list, in memory.
+var (
+	tokMu  sync.Mutex
+	tokens = []ui.Token{
+		{ID: "1", Label: "hermes", Created: time.Date(2026, 11, 2, 0, 0, 0, 0, time.UTC), LastUsed: time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)},
+		{ID: "2", Label: "mac-pusher-del-estudio", Created: time.Date(2026, 11, 20, 0, 0, 0, 0, time.UTC)},
+		{ID: "3", Label: "viejo", Created: time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC), Revoked: time.Date(2026, 9, 9, 0, 0, 0, 0, time.UTC)},
+	}
+)
+
+func access(secret string) ui.Access {
+	tokMu.Lock()
+	defer tokMu.Unlock()
+	return ui.Access{Lang: "es", Tokens: append([]ui.Token(nil), tokens...), NewToken: secret,
+		Passkey: true, PasskeyRedirect: "/tokens?saved=1"}
+}
+
 func main() {
 	r, err := ui.NewRenderer(tmplFS, "templates", nil)
 	if err != nil {
@@ -122,17 +215,17 @@ func main() {
 	mux.Handle("GET /static/", ui.StaticHandler())
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, req *http.Request) {
 		items, next, total := slice(req)
-		l := layout("Lista", "/", "")
+		l := layout(req, "Lista", "/", "")
 		l.Search.Value = req.URL.Query().Get("q")
 		show(w, "list", page{Layout: l, Items: items, Next: next, Total: total})
 	})
 	mux.HandleFunc("GET /triage", func(w http.ResponseWriter, req *http.Request) {
 		items, next, total := slice(req)
-		show(w, "triage", page{Layout: layout("Repasar", "/triage", ""), Items: items, Next: next, Total: total})
+		show(w, "triage", page{Layout: layout(req, "Repasar", "/triage", ""), Items: items, Next: next, Total: total})
 	})
 	mux.HandleFunc("GET /deck", func(w http.ResponseWriter, req *http.Request) {
 		items, next, total := slice(req)
-		l := layout("Fotos", "/deck", "")
+		l := layout(req, "Fotos", "/deck", "")
 		l.Search = nil
 		show(w, "deck", page{Layout: l, Items: items, Next: next, Total: total})
 	})
@@ -151,10 +244,114 @@ func main() {
 	})
 	mux.HandleFunc("GET /gallery", func(w http.ResponseWriter, req *http.Request) {
 		items, next, _ := slice(req)
-		show(w, "gallery", page{Layout: layout("Galería", "/gallery", ""), Items: items, Next: next})
+		show(w, "gallery", page{Layout: layout(req, "Galería", "/gallery", ""), Items: items, Next: next})
+	})
+	// Sign-in: ?new is the first visit (create the owner's passkey), ?google
+	// the Google apps, ?code 3d-models' one-time code on its own routes.
+	mux.HandleFunc("GET /login", func(w http.ResponseWriter, req *http.Request) {
+		q := req.URL.Query()
+		s := ui.SignIn{Title: "Demo", Lang: "es", Passkey: true, HasOwner: !q.Has("new"),
+			Note: "¿Perdiste todos los dispositivos? En el servidor: demo reset-passkeys.", Error: q.Get("error")}
+		switch {
+		case q.Has("google"):
+			s = ui.SignIn{Title: "Demo", Lang: "es", Intro: "Entrá para ver tus cosas.", Google: "/auth/google", Error: q.Get("error")}
+		case q.Has("both"):
+			s.Google = "/auth/google"
+		case q.Has("code"):
+			s = ui.SignIn{Title: "Registrar passkey", Lang: "es", Passkey: true, Code: "Código de un solo uso",
+				RegisterBegin: "/auth/register/begin", RegisterFinish: "/auth/register/finish", Redirect: "/kit"}
+		}
+		show(w, "login", page{Layout: signedOut(), SignIn: s})
+	})
+	// The ceremony, in booktracker's shape (and plants', gigs', foodtracker's).
+	var cmu sync.Mutex
+	var ceremonies []string
+	note := func(req *http.Request) map[string]any {
+		body, _ := io.ReadAll(req.Body)
+		var v map[string]any
+		json.Unmarshal(body, &v)
+		keys := []string{}
+		for k := range v {
+			keys = append(keys, k)
+		}
+		if resp, ok := v["response"].(map[string]any); ok {
+			for k := range resp {
+				keys = append(keys, "response."+k)
+			}
+		}
+		if c, ok := v["code"].(string); ok {
+			keys = append(keys, "code="+c)
+		}
+		cmu.Lock()
+		slices.Sort(keys)
+		ceremonies = append(ceremonies, req.URL.RequestURI()+" "+strings.Join(keys, ","))
+		cmu.Unlock()
+		return v
+	}
+	mux.HandleFunc("GET /_ceremonies", func(w http.ResponseWriter, req *http.Request) {
+		cmu.Lock()
+		defer cmu.Unlock()
+		writeJSON(w, 200, ceremonies)
+	})
+	mux.HandleFunc("POST /passkey/register/begin", func(w http.ResponseWriter, req *http.Request) {
+		note(req)
+		writeJSON(w, 200, creation(req))
+	})
+	mux.HandleFunc("POST /passkey/login/begin", func(w http.ResponseWriter, req *http.Request) {
+		note(req)
+		writeJSON(w, 200, assertion(req))
+	})
+	mux.HandleFunc("POST /passkey/{kind}/finish", func(w http.ResponseWriter, req *http.Request) {
+		note(req)
+		writeJSON(w, 200, map[string]any{"ok": true, "redirect": "/kit"})
+	})
+	// A server that refuses: the error line.
+	mux.HandleFunc("POST /passkey/refuse/begin", func(w http.ResponseWriter, req *http.Request) {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": "Todavía no hay ninguna passkey. Recargá para crear una."})
+	})
+	// 3d-models' shape: {ok, id, options}, the code in the begin body, ?id= on finish.
+	mux.HandleFunc("POST /auth/register/begin", func(w http.ResponseWriter, req *http.Request) {
+		if v := note(req); v["code"] != "ABCD-1234" {
+			writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "error": "código inválido o vencido"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true, "id": "c1", "options": creation(req)})
+	})
+	mux.HandleFunc("POST /auth/register/finish", func(w http.ResponseWriter, req *http.Request) {
+		note(req)
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("POST /logout", func(w http.ResponseWriter, req *http.Request) {
+		http.Redirect(w, req, "/login", http.StatusSeeOther)
+	})
+	mux.HandleFunc("GET /tokens", func(w http.ResponseWriter, req *http.Request) {
+		a := access("")
+		if req.URL.Query().Has("saved") {
+			a.Notice = "Passkey añadida."
+		}
+		show(w, "tokens", page{Layout: layout(req, "Acceso", "/tokens", ""), Access: a})
+	})
+	// Mint: the secret is in this answer only, as in the apps.
+	mux.HandleFunc("POST /tokens", func(w http.ResponseWriter, req *http.Request) {
+		label := strings.TrimSpace(req.PostFormValue("label"))
+		tokMu.Lock()
+		id := strconv.Itoa(len(tokens) + 1)
+		tokens = append([]ui.Token{{ID: id, Label: label, Created: time.Now()}}, tokens...)
+		tokMu.Unlock()
+		show(w, "tokens", page{Layout: layout(req, "Acceso", "/tokens", ""), Access: access("demo_" + b64(32))})
+	})
+	mux.HandleFunc("POST /tokens/revoke", func(w http.ResponseWriter, req *http.Request) {
+		tokMu.Lock()
+		for i := range tokens {
+			if tokens[i].ID == req.PostFormValue("id") && tokens[i].Live() {
+				tokens[i].Revoked = time.Now()
+			}
+		}
+		tokMu.Unlock()
+		http.Redirect(w, req, "/tokens", http.StatusSeeOther)
 	})
 	mux.HandleFunc("GET /kit", func(w http.ResponseWriter, req *http.Request) {
-		show(w, "kit", page{Layout: layout("Kit", "/kit", ""), Icons: ui.IconNames()})
+		show(w, "kit", page{Layout: layout(req, "Kit", "/kit", ""), Icons: ui.IconNames()})
 	})
 	mux.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, req *http.Request) {
 		id, _ := strconv.Atoi(req.PathValue("id"))
@@ -162,7 +359,7 @@ func main() {
 			http.NotFound(w, req)
 			return
 		}
-		show(w, "item", page{Layout: layout(all[id-1].Title, "/", "/"), Item: all[id-1], Open: req.URL.Query().Has("info")})
+		show(w, "item", page{Layout: layout(req, all[id-1].Title, "/", "/"), Item: all[id-1], Open: req.URL.Query().Has("info")})
 	})
 	// The POSTs as they arrived, for check.mjs: an undo must never reach the server before its action.
 	var mu sync.Mutex
@@ -172,6 +369,26 @@ func main() {
 		defer mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(posts)
+	})
+	// Snooze: a JSON body, and a 409 that asks first unless confirm is true.
+	snoozes := []string{}
+	mux.HandleFunc("GET /_snoozes", func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		writeJSON(w, 200, snoozes)
+	})
+	mux.HandleFunc("POST /snooze/{id}", func(w http.ResponseWriter, req *http.Request) {
+		body, _ := io.ReadAll(req.Body)
+		var v map[string]any
+		json.Unmarshal(body, &v)
+		mu.Lock()
+		snoozes = append(snoozes, req.PathValue("id")+" "+req.Header.Get("Content-Type")+" "+string(body))
+		mu.Unlock()
+		if v["confirm"] != true {
+			writeJSON(w, http.StatusConflict, map[string]any{"confirm": "¿Seguro? Vence en 45 días"})
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("POST /items/{id}/{action}", func(w http.ResponseWriter, req *http.Request) {
 		if req.PathValue("id") == "1" && req.PathValue("action") == "keep" {
@@ -195,6 +412,12 @@ func main() {
 	})
 	addr := flag.String("addr", "127.0.0.1:8099", "listen address")
 	flag.Parse()
-	log.Printf("trackerui demo on http://%s", *addr)
-	log.Fatal(http.ListenAndServe(*addr, mux))
+	// The same demo under a path prefix, as tailscale serve mounts the Mac
+	// apps (/books, /3d): /sub/... with the prefix stripped, put back by
+	// WithBase on the way out.
+	top := http.NewServeMux()
+	top.Handle("/sub/", http.StripPrefix("/sub", ui.WithBase("/sub", navCookie(mux))))
+	top.Handle("/", navCookie(mux))
+	log.Printf("trackerui demo on http://%s (and under /sub/)", *addr)
+	log.Fatal(http.ListenAndServe(*addr, top))
 }

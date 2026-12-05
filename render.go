@@ -106,6 +106,8 @@ var builtins = template.FuncMap{
 	"manifestPath": func() string { return ManifestPath },
 	"humanSize":    HumanSize,
 	"ratio":        Ratio,
+	"uiText":       Text,
+	"uiDate":       ShortDate,
 }
 
 // HumanSize formats a byte count in SI units, as file sizes are quoted on

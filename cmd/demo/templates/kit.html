@@ -19,6 +19,70 @@
   <a class="btn-icon" href="/img/1" download aria-label="Descargar">{{icon "download"}}</a>
   <button class="btn-icon danger" type="button" aria-label="Borrar">{{icon "trash"}}</button>
 </div>
+<h2>Desplegables</h2>
+<form class="ui-form" action="/kit">
+  <div class="ui-field-row">
+    <div class="ui-field"><label for="k-kind">Tipo</label>
+      <select id="k-kind" name="kind"><option>Planta de interior</option><option>Suculenta</option><option>Aromática con un nombre muy largo que no entra</option></select></div>
+    <div class="ui-field"><label for="k-off">Sin elegir</label>
+      <select id="k-off" name="off" disabled><option>Desactivado</option></select></div>
+  </div>
+</form>
+<form class="ui-search" role="search" action="/" style="margin-top:var(--s4)">
+  <input type="search" name="q" placeholder="Buscar…" aria-label="Buscar">
+  <select name="tag" aria-label="Etiqueta"><option value="">Todas</option><option>Interior</option><option>Exterior</option></select>
+</form>
+<p>Estado: <select class="ui-inline-edit" aria-label="Estado" style="width:auto"><option>Abierta</option><option>Hecha</option></select></p>
+<h2>Menús</h2>
+<div class="ui-form-actions">
+  <details class="ui-menu">
+    <summary class="btn-icon" aria-label="Más acciones">{{icon "more"}}</summary>
+    <div class="ui-menu-items">
+      <a href="/items/1">Editar</a>
+      <a href="/img/1" download>Descargar</a>
+      <hr>
+      <button type="button">Archivar</button>
+    </div>
+  </details>
+  <details class="ui-menu" id="k-menu-word">
+    <summary>Ordenar</summary>
+    <div class="ui-menu-items">
+      <a href="/kit" aria-current="page">Recientes</a>
+      <a href="/kit?sort=name">Nombre</a>
+    </div>
+  </details>
+</div>
+<h2>Notas</h2>
+<p class="ui-note ok" role="status">Guardado.</p>
+<p class="ui-note warn">La batería del sensor está baja.</p>
+<p class="ui-note danger" role="alert">No se pudo guardar.</p>
+<p>Un <a href="/kit">enlace</a> en el texto, <code>plants reset-passkeys</code>,
+  <span class="text-ok">bien</span> · <span class="text-warn">ojo</span> · <span class="text-danger">mal</span> · <span class="text-accent">nuevo</span>,
+  y un <button class="btn-link" type="button">botón que es enlace</button>.</p>
+<p class="ui-form-error" id="k-empty-error" role="alert"></p>
+<h2>Confirmar y copiar</h2>
+<div class="ui-form-actions">
+  <form method="post" action="/items/9/delete" data-ui-confirm="¿Borrar la cosa 9?" id="k-confirm">
+    <button class="btn-del" type="submit">Borrar</button>
+  </form>
+  <button class="btn btn-sm btn-ghost" type="button" data-ui-copy="#k-secret">{{icon "copy"}}<span>Copiar</span></button>
+  <button class="btn-icon" type="button" data-ui-copy-text="https://demo.example/items/1" aria-label="Copiar el enlace">{{icon "copy"}}</button>
+</div>
+<form class="ui-form-actions" method="post" action="/items/0/archive" id="k-count" style="margin-top:var(--s3)">
+  <label class="chip"><input type="checkbox" name="id" value="1" checked>1</label>
+  <label class="chip"><input type="checkbox" name="id" value="2" checked>2</label>
+  <button class="btn btn-sm" type="submit" data-ui-confirm="¿Archivar {count} cosas?">Archivar</button>
+</form>
+<pre class="ui-secret" id="k-secret" style="margin-top:var(--s3)">demo_8f3k2Lq9xP0aZr7TbW1yVnC4mE6sD5uH</pre>
+<h2>Colores de gráficos</h2>
+<ul class="ui-tags" id="k-chart">
+  <li class="tag" style="color:var(--chart-1)">● --chart-1</li>
+  <li class="tag" style="color:var(--chart-2)">● --chart-2</li>
+  <li class="tag" style="color:var(--chart-3)">● --chart-3</li>
+  <li class="tag" style="color:var(--chart-4)">● --chart-4</li>
+  <li class="tag" style="color:var(--chart-5)">● --chart-5</li>
+  <li class="tag" style="color:var(--chart-6)">● --chart-6</li>
+</ul>
 <h2>Iconos</h2>
 <ul class="ui-tags">
   {{range .Icons}}<li><span class="btn-icon" title="{{.}}">{{icon .}}</span><span class="small muted">{{.}}</span></li>{{end}}

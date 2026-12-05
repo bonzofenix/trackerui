@@ -18,6 +18,8 @@
 //                           the next one on its own when it scrolls into view;
 //                           then fires ui:loaded on SEL (detail.nodes = the new children)
 //   [data-ui-deck]             the triage deck: one card at a time, swipe, keys, undo;
+//                           an action posts JSON when it or its card has data-ui-body='{...}',
+//                           and a 409 {"confirm": TEXT} is asked and resent with confirm: true;
 //                           drag stamps (data-ui-stamp), a swipe up (data-ui-swipe="up"),
 //                           tap-to-zoom (data-ui-deck-zoom), an info panel (button[data-ui-deck-info])
 //   form[data-ui-search]       "/" focuses its field, Escape clears it (Layout.Search)
@@ -25,6 +27,12 @@
 //                           on drop POSTs after=<id of the row above> (or before=<id below>)
 //                           then fires ui:sorted; trackerui.sort(list) for a list swapped in later
 //   dialog[data-ui-open]       a sheet the server wants open on load (?part=2, a form error)
+//   [data-ui-confirm=TEXT]     on a form, a submit button (it wins over its form), a link
+//                           or a plain button: asks TEXT first; {count} = the form's
+//                           checked name=id boxes. A guard against a misclick, not a check.
+//   [data-ui-copy=SEL]         copies SEL's text (or value) to the clipboard;
+//   [data-ui-copy-text=TEXT]   copies TEXT. The button says "Copiado" for a moment.
+//   [data-ui-passkey]          loads ui-passkey.js from next to this file (the ceremony)
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -38,6 +46,13 @@
     if (!el) return false;
     var t = el.tagName;
     return t === 'INPUT' || t === 'TEXTAREA' || t === 'SELECT' || el.isContentEditable;
+  }
+
+  // es reports whether el's nearest [lang] (the page's, Layout.Lang) is
+  // Spanish; the words this script adds follow it.
+  function es(el) {
+    var l = el && el.closest ? el.closest('[lang]') : document.documentElement;
+    return !!l && /^es/i.test(l.getAttribute('lang') || '');
   }
 
   function modalOpen() {
@@ -102,6 +117,23 @@
     }
   });
 
+  // Arrow keys walk an open menu's items; Home and End jump to the ends.
+  document.addEventListener('keydown', function (e) {
+    var k = e.key;
+    if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return;
+    var m = e.target.closest && e.target.closest('details.ui-menu[open]');
+    if (!m) return;
+    var items = Array.prototype.slice.call(m.querySelectorAll('.ui-menu-items a, .ui-menu-items button'));
+    if (!items.length) return;
+    e.preventDefault();
+    var i = items.indexOf(document.activeElement);
+    if (k === 'Home') i = 0;
+    else if (k === 'End') i = items.length - 1;
+    else if (k === 'ArrowDown') i = i < 0 ? 0 : (i + 1) % items.length;
+    else i = i <= 0 ? items.length - 1 : i - 1;
+    items[i].focus();
+  });
+
   // ---- sheet ----------------------------------------------------------------
 
   document.addEventListener('click', function (e) {
@@ -162,6 +194,123 @@
       btns[i].removeAttribute('data-ui-idle');
       btns[i].disabled = false;
     }
+  });
+
+  // ---- confirm --------------------------------------------------------------
+  // Before an action that cannot be undone (revoke a token, delete for good):
+  // window.confirm, blocking and plain, which is the point. Runs in the
+  // capture phase, so a cancelled submit never reaches data-ui-busy or an
+  // app's own submit handler. With JavaScript off the form posts straight
+  // through, so the button's own label must say what it does.
+
+  var lastPressed = null; // Safari before 15.4 has no SubmitEvent.submitter
+
+  function confirmText(src, form) {
+    var t = src.getAttribute('data-ui-confirm');
+    if (t.indexOf('{count}') !== -1) {
+      var n = form ? form.querySelectorAll('input[name="id"]:checked').length : 0;
+      t = t.split('{count}').join(String(n));
+    }
+    return t;
+  }
+
+  document.addEventListener('click', function (e) {
+    var el = e.target.closest && e.target.closest('a, button, input[type="submit"]');
+    lastPressed = el;
+    if (!el || !el.hasAttribute('data-ui-confirm')) return;
+    // A submit button's confirm is asked on submit, after validation.
+    if (el.tagName !== 'A' && el.type === 'submit' && el.form) return;
+    if (!window.confirm(confirmText(el, el.form))) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.getAttribute) return;
+    var by = e.submitter || lastPressed;
+    var src = by && by.form === form && by.hasAttribute('data-ui-confirm') ? by
+      : form.hasAttribute('data-ui-confirm') ? form : null;
+    lastPressed = null;
+    if (!src) return;
+    if (!window.confirm(confirmText(src, form))) { e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+
+  // ---- copy -----------------------------------------------------------------
+  // For a value shown once (a new API token): selecting 43 characters of
+  // base64 by hand is where one gets dropped. The clipboard API needs https
+  // and a permission that can be refused, so it falls back to execCommand,
+  // then to selecting the text for the usual keys. A button that silently did
+  // nothing would be worse than none.
+
+  function execCopy(text) {
+    var ta = document.createElement('textarea');
+    ta.value = text;
+    ta.setAttribute('readonly', '');
+    ta.style.position = 'fixed';
+    ta.style.opacity = '0';
+    document.body.appendChild(ta);
+    ta.select();
+    var ok = false;
+    try { ok = document.execCommand('copy'); } catch (x) { ok = false; }
+    document.body.removeChild(ta);
+    return ok;
+  }
+
+  function writeClipboard(text) {
+    var api = navigator.clipboard && navigator.clipboard.writeText && window.isSecureContext;
+    var first = api ? navigator.clipboard.writeText(text) : Promise.reject(new Error('no clipboard'));
+    return first.catch(function () {
+      if (!execCopy(text)) throw new Error('copy refused');
+    });
+  }
+
+  // settle says it worked on the button itself: its text (the last text in
+  // it, so an icon stays) reads "Copiado" for a moment; a button with no text
+  // toasts instead.
+  function settle(btn, word) {
+    btn.setAttribute('data-ui-copied', '');
+    clearTimeout(btn.uiCopyTimer);
+    var spot = null, walk = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT, null, false), n;
+    while ((n = walk.nextNode())) if (n.nodeValue.trim()) spot = n;
+    if (spot) {
+      if (btn.uiCopyIdle === undefined) btn.uiCopyIdle = spot.nodeValue;
+      spot.nodeValue = word;
+    } else {
+      toast(word);
+    }
+    btn.uiCopyTimer = setTimeout(function () {
+      btn.removeAttribute('data-ui-copied');
+      if (spot && btn.uiCopyIdle !== undefined) { spot.nodeValue = btn.uiCopyIdle; btn.uiCopyIdle = undefined; }
+    }, 1500);
+  }
+
+  function selectText(el) {
+    if (!el) return false;
+    if (el.select) { el.focus(); el.select(); return true; }
+    var range = document.createRange();
+    range.selectNodeContents(el);
+    var sel = window.getSelection();
+    if (!sel) return false;
+    sel.removeAllRanges();
+    sel.addRange(range);
+    return true;
+  }
+
+  document.addEventListener('click', function (e) {
+    var btn = e.target.closest && e.target.closest('[data-ui-copy], [data-ui-copy-text]');
+    if (!btn) return;
+    e.preventDefault();
+    var text = btn.getAttribute('data-ui-copy-text'), src = null;
+    if (text === null) {
+      src = document.querySelector(btn.getAttribute('data-ui-copy'));
+      if (!src) return;
+      text = ('value' in src && /^(INPUT|TEXTAREA)$/.test(src.tagName) ? src.value : src.textContent).trim();
+    }
+    var sp = es(btn);
+    writeClipboard(text).then(function () {
+      settle(btn, sp ? 'Copiado' : 'Copied');
+    }, function () {
+      settle(btn, selectText(src) ? (sp ? 'Seleccionado: copialo' : 'Selected: copy it') : (sp ? 'No se pudo copiar' : 'Could not copy'));
+    });
   });
 
   // ---- load more ------------------------------------------------------------
@@ -290,6 +439,68 @@
 
   function fill(tpl, id) {
     return tpl.replace(/\{id\}/g, encodeURIComponent(id));
+  }
+
+  // send POSTs a deck action: an empty form, or JSON when it has a body.
+  // Same origin, so the browser sends the Origin a same-origin guard checks.
+  function send(url, body) {
+    var json = body !== null && body !== undefined;
+    return fetch(url, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {'Accept': 'application/json', 'Content-Type': json ? 'application/json' : 'application/x-www-form-urlencoded'},
+      body: json ? JSON.stringify(body) : ''
+    });
+  }
+
+  // bodyOf is an action's JSON body: the card's data-ui-body merged with the
+  // button's ({id} in the button's is the card's id), or null for none.
+  function bodyOf(card, btn, id) {
+    var out = null;
+    [card.getAttribute('data-ui-body'), btn.getAttribute('data-ui-body')].forEach(function (src, i) {
+      if (!src) return;
+      if (i === 1) src = src.replace(/\{id\}/g, JSON.stringify(String(id)).slice(1, -1));
+      var o;
+      try { o = JSON.parse(src); } catch (e) { return; }
+      out = out || {};
+      for (var k in o) if (Object.prototype.hasOwnProperty.call(o, k)) out[k] = o[k];
+    });
+    return out;
+  }
+
+  // decide posts an action. A 409 that asks to be confirmed ({"confirm":
+  // "¿Seguro? Vence en 45 días"}, or {"needs_confirm": true, "error": ...}) is
+  // asked with window.confirm and, on OK, sent again with confirm: true (a
+  // form gets confirm=1). Cancelled, it fails with .cancelled set.
+  function decide(url, body) {
+    return send(url, body).then(function (r) {
+      if (r.ok) return r;
+      return r.json().catch(function () { return null; }).then(function (j) {
+        var ask = r.status === 409 && j && (typeof j.confirm === 'string' ? j.confirm :
+          j.needs_confirm ? (j.message || j.error || (j.errors && j.errors[0]) || '¿Seguro?') : null);
+        var err;
+        if (!ask) {
+          err = new Error((j && ((j.errors && j.errors[0]) || j.error)) || '');
+          err.status = r.status;
+          throw err;
+        }
+        if (!window.confirm(ask)) { err = new Error(''); err.cancelled = true; throw err; }
+        var again = 'confirm=1';
+        if (body !== null && body !== undefined) {
+          again = {};
+          for (var k in body) if (Object.prototype.hasOwnProperty.call(body, k)) again[k] = body[k];
+          again.confirm = true;
+        }
+        return fetch(url, {
+          method: 'POST', credentials: 'same-origin',
+          headers: {'Accept': 'application/json', 'Content-Type': typeof again === 'string' ? 'application/x-www-form-urlencoded' : 'application/json'},
+          body: typeof again === 'string' ? again : JSON.stringify(again)
+        }).then(function (r2) {
+          if (!r2.ok) { var e2 = new Error(''); e2.status = r2.status; throw e2; }
+          return r2;
+        });
+      });
+    });
   }
 
   // label is a deck button's word: its visible .ui-deck-label, else its aria-label.
@@ -566,6 +777,7 @@
       if (dir === undefined) dir = dirOf(btn);
       var id = card.getAttribute('data-ui-id');
       var url = fill(btn.getAttribute('data-ui-deck-action'), id);
+      var body = bodyOf(card, btn, id);
       var undo = btn.getAttribute('data-ui-undo');
       var keep = card;
       stampOn(card, btn, sideOf(dir), 1);
@@ -575,7 +787,7 @@
       bump(-1);
       draw();
       // The undo waits for this: an undo that reached the server first would undo nothing.
-      entry.done = post(url).then(function () { return true; }, function () {
+      entry.done = decide(url, body).then(function () { return true; }, function (err) {
         var i = history.indexOf(entry);
         if (i >= 0) history.splice(i, 1);
         if (!entry.undone) {
@@ -583,7 +795,8 @@
           putBack(keep, true);
           draw();
         }
-        toast('No se pudo guardar. Probá de nuevo.', {error: true});
+        // A cancelled confirm is not an error: the card is simply back.
+        if (!err.cancelled) toast(err.message || 'No se pudo guardar. Probá de nuevo.', {error: true});
         return false;
       });
     }
@@ -900,5 +1113,20 @@
     if (d.showModal && !d.open) d.showModal();
   });
 
-  window.trackerui = {toast: toast, sort: Sort};
+  // ---- passkeys --------------------------------------------------------------
+  // The ceremony lives in ui-passkey.js, next to this file; only a page with a
+  // passkey button pays for it.
+
+  var selfSrc = document.currentScript && document.currentScript.src;
+  if (selfSrc && document.querySelector('[data-ui-passkey]') && !(window.trackerui && window.trackerui.passkey) &&
+      !document.querySelector('script[src*="ui-passkey.js"]')) {
+    var ps = document.createElement('script');
+    ps.src = selfSrc.replace(/ui\.js(?=\?|#|$)/, 'ui-passkey.js');
+    document.head.appendChild(ps);
+  }
+
+  // Merged, not replaced: ui-passkey.js may have added to it first.
+  var api = window.trackerui = window.trackerui || {};
+  api.toast = toast;
+  api.sort = Sort;
 })();

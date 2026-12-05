@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fails = [];
 const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : `  got ${JSON.stringify(got)} want ${JSON.stringify(want)}`)); if (!ok) fails.push(name); };
 const nav = async (url) => { await send('Page.enable'); await send('Page.navigate', { url }); await sleep(1200); };
-const VK = { Enter: 13, Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, f: 70, i: 73, l: 76, s: 83, u: 85, '/': 191 };
+const VK = { Enter: 13, Escape: 27, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, p: 80, f: 70, i: 73, l: 76, s: 83, u: 85, '/': 191 };
 const key = async (k, code, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: code || k, windowsVirtualKeyCode: VK[k] || 0, modifiers }); await sleep(350); };
 const topId = () => ev(`(document.querySelector('[data-ui-deck-card]:not(.leaving):not([hidden]):not(.behind)')||{}).getAttribute?.('data-ui-id')`);
 const count = () => ev(`document.querySelector('[data-ui-deck-count]').textContent`);
@@ -266,6 +266,161 @@ await nav('http://127.0.0.1:8199/kit');
 check('.btn-sm stays 32px on touch', await ev(`Math.round(document.querySelector('.btn-sm').getBoundingClientRect().height)`), 32);
 check('.btn-sm takes a tap 6px above and below it', await ev(`(()=>{const b=document.querySelector('.btn-sm'),r=b.getBoundingClientRect(),x=r.left+r.width/2;return [r.top-6,r.bottom+5].every(y=>b.contains(document.elementFromPoint(x,y)))})()`), true);
 
+// ---- v0.6 ------------------------------------------------------------------
+
+await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+await send('Emulation.setEmitTouchEventsForMouse', { enabled: false });
+await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+
+// confirm: a form, a submit button over its form, {count}; cancelled submits go nowhere
+await nav('http://127.0.0.1:8199/kit');
+await ev(`window.__asked=[];window.__answer=false;window.confirm=m=>{window.__asked.push(m);return window.__answer}`);
+await ev(`document.querySelector('#k-confirm button').click()`); await sleep(500);
+check('data-ui-confirm on a form asks its text', await ev(`window.__asked`), ['¿Borrar la cosa 9?']);
+check('a cancelled confirm does not submit', await ev(`location.pathname`), '/kit');
+await ev(`document.querySelector('#k-count button').click()`); await sleep(400);
+check('a button wins over its form; {count} is the checked ids', await ev(`window.__asked[1]`), '¿Archivar 2 cosas?');
+await ev(`window.__answer=true;document.querySelector('#k-confirm button').click()`); await sleep(1200);
+check('a confirmed submit posts', [(await posts()).includes('/items/9/delete'), await ev(`location.pathname`)], [true, '/']);
+
+// copy: the clipboard gets the value, the button says so and comes back
+await send('Browser.grantPermissions', { origin: 'http://127.0.0.1:8199', permissions: ['clipboardReadWrite', 'clipboardSanitizedWrite'] });
+await nav('http://127.0.0.1:8199/kit');
+await ev(`document.querySelector('[data-ui-copy="#k-secret"]').click()`); await sleep(300);
+const copyBtn = `document.querySelector('[data-ui-copy="#k-secret"]')`;
+check('data-ui-copy says Copiado on the button, icon kept', await ev(`[${copyBtn}.textContent.trim(), ${copyBtn}.hasAttribute('data-ui-copied'), !!${copyBtn}.querySelector('svg')]`), ['Copiado', true, true]);
+check('the clipboard holds the value', await ev(`navigator.clipboard.readText().catch(e=>'ERR '+e.name)`), 'demo_8f3k2Lq9xP0aZr7TbW1yVnC4mE6sD5uH');
+await sleep(1600);
+check('the button reads Copiar again', await ev(`[${copyBtn}.textContent.trim(), ${copyBtn}.hasAttribute('data-ui-copied')]`), ['Copiar', false]);
+await ev(`document.querySelector('[data-ui-copy-text]').click()`); await sleep(300);
+check('an icon-only copy toasts', await ev(`[...document.querySelectorAll('.ui-toast')].map(t=>t.textContent).includes('Copiado')`), true);
+check('data-ui-copy-text copies the literal', await ev(`navigator.clipboard.readText()`), 'https://demo.example/items/1');
+
+// dropdowns: one look, the trackerui chevron, the inputs' size
+const sel = (q) => ev(`(()=>{const s=getComputedStyle(document.querySelector('${q}'));return [s.appearance, s.backgroundImage.startsWith('linear-gradient'), s.paddingRight, Math.round(document.querySelector('${q}').getBoundingClientRect().height)]})()`);
+check('select: no native arrow, the chevron, 44px like an input', await sel('#k-kind'), ['none', true, '36px', 44]);
+check('select in .ui-search: the same', await sel('.ui-search select'), ['none', true, '36px', 44]);
+check('a disabled select is dimmed', await ev(`getComputedStyle(document.querySelector('#k-off')).opacity`), '0.5');
+check('options are dark', await ev(`getComputedStyle(document.querySelector('#k-kind option')).backgroundColor`), 'rgb(28, 28, 43)');
+check('an inline-edit select shows no chevron at rest', await ev(`getComputedStyle(document.querySelector('select.ui-inline-edit')).backgroundImage`), 'none');
+check('390: the kit does not overflow', await ev(`document.documentElement.scrollWidth <= innerWidth`), true);
+
+// menus: arrows walk the items; a word summary carries a chevron that turns
+await ev(`(()=>{const s=document.querySelector('#k-menu-word summary');s.focus();s.click()})()`); await sleep(200);
+check('the summary opens a menu', await ev(`document.querySelector('#k-menu-word').open`), true);
+await key('ArrowDown', 'ArrowDown'); await key('ArrowDown', 'ArrowDown');
+check('ArrowDown walks the items', await ev(`document.activeElement.textContent`), 'Nombre');
+await key('ArrowDown', 'ArrowDown');
+check('and wraps', await ev(`document.activeElement.textContent`), 'Recientes');
+check('a word summary has the chevron', await ev(`getComputedStyle(document.querySelector('#k-menu-word summary'),'::after').transform !== 'none'`), true);
+await key('Escape');
+check('Escape closes and returns focus', await ev(`[document.querySelector('#k-menu-word').open, document.activeElement.tagName]`), [false, 'SUMMARY']);
+
+// the account menu from Layout.Account
+await nav('http://127.0.0.1:8199/tokens');
+check('the layout renders the account menu', await ev(`(()=>{const m=document.querySelector('.topbar .slot details.ui-account');return [m.querySelector('summary').getAttribute('aria-label'), m.querySelector('.ui-menu-head').textContent, m.querySelector('a[aria-current=page]').textContent, m.querySelector('form').getAttribute('action')]})()`), ['Menú', 'alan@example.com', 'Acceso y tokens', '/logout']);
+check('the top-bar menu is ☰ (menu), the address only inside it', await ev(`(()=>{const s=document.querySelector('.ui-account summary');return [s.querySelector('path').getAttribute('d'), s.textContent.trim(), document.querySelector('.ui-account .ui-menu-items > :first-child').className]})()`), ['M4 6h16', '', 'ui-menu-head']);
+check('<html lang> is Layout.Lang', await ev(`document.documentElement.lang`), 'es');
+
+// tokens: mint shows the secret once, copy beside it; revoke asks first
+check('390: the tokens table fits', await ev(`document.documentElement.scrollWidth <= innerWidth`), true);
+await ev(`document.querySelector('#ui-token-label').value='nuevo-bot';document.querySelector('.ui-inline-form').requestSubmit()`); await sleep(1200);
+check('mint shows the secret once, with Copiar', await ev(`[document.querySelector('.ui-secret').textContent.startsWith('demo_'), document.querySelector('.ui-reveal [data-ui-copy="#ui-new-token"]').textContent.trim()]`), [true, 'Copiar']);
+check('the new token is listed', await ev(`document.querySelector('.ui-tokens tbody td').textContent`), 'nuevo-bot');
+await nav('http://127.0.0.1:8199/tokens');
+check('a reload does not show it again', await ev(`!!document.querySelector('.ui-secret, .ui-reveal')`), false);
+await ev(`window.__asked=[];window.__answer=false;window.confirm=m=>{window.__asked.push(m);return window.__answer}`);
+await ev(`document.querySelector('.ui-tokens tbody tr button').click()`); await sleep(500);
+check('revoke asks with the label', await ev(`window.__asked`), ['¿Revocar nuevo-bot? Lo que lo use deja de funcionar ya.']);
+await ev(`window.__answer=true;document.querySelector('.ui-tokens tbody tr button').click()`); await sleep(1200);
+check('a confirmed revoke marks the row', await ev(`document.querySelector('.ui-tokens tbody tr').className`), 'ui-revoked');
+
+// sign-in under a path prefix (WithBase): endpoints, script and styles carry it
+await nav('http://127.0.0.1:8199/sub/login');
+check('/sub: the passkey button carries prefixed endpoints', await ev(`(()=>{const b=document.querySelector('[data-ui-passkey]');return [b.dataset.uiPasskey, b.dataset.uiPasskeyBegin, b.dataset.uiPasskeyFinish]})()`), ['login', '/sub/passkey/login/begin', '/sub/passkey/login/finish']);
+check('/sub: ui.js loaded ui-passkey.js from next to itself', await ev(`[[...document.scripts].map(s=>new URL(s.src||location.href).pathname).filter(p=>p.endsWith('ui-passkey.js')).join(), typeof trackerui.passkey]`), ['/sub/static/ui-passkey.js', 'function']);
+check('/sub: styled (the sheet loads under the prefix)', await ev(`getComputedStyle(document.querySelector('.ui-signin')).textAlign`), 'center');
+check('the sign-in page has no account menu', await ev(`!!document.querySelector('.ui-account')`), false);
+
+// the error line: a server that refuses, then the button is back
+await nav('http://127.0.0.1:8199/login');
+await ev(`document.querySelector('[data-ui-passkey]').dataset.uiPasskeyBegin='/passkey/refuse/begin';document.querySelector('[data-ui-passkey]').click()`); await sleep(800);
+check('a refused begin writes its error in the line', await ev(`(()=>{const e=document.getElementById('ui-signin-error');return [e.hidden, e.textContent]})()`), [false, 'Todavía no hay ninguna passkey. Recargá para crear una.']);
+check('and the button is back as it was', await ev(`(()=>{const b=document.querySelector('[data-ui-passkey]');return [b.disabled, b.textContent.trim(), !!b.querySelector('svg')]})()`), [false, 'Entrar con passkey', true]);
+
+// the google slot
+await nav('http://127.0.0.1:8199/login?google');
+check('Google sign-in is a white link to the app\'s route', await ev(`(()=>{const g=document.querySelector('.ui-signin a.btn-google');return [g.getAttribute('href'), getComputedStyle(g).backgroundColor, !!document.querySelector('[data-ui-passkey]')]})()`), ['/auth/google', 'rgb(255, 255, 255)', false]);
+
+// the ceremonies, with a virtual authenticator (WebAuthn needs a domain: localhost)
+await send('WebAuthn.enable');
+await send('WebAuthn.addVirtualAuthenticator', { options: { protocol: 'ctap2', transport: 'internal', hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true } });
+const cers = () => ev(`fetch('/_ceremonies').then(r=>r.json())`);
+await nav('http://localhost:8199/login?new');
+check('first visit: Crear passkey, with the owner line', await ev(`[document.querySelector('[data-ui-passkey]').dataset.uiPasskey, document.querySelector('[data-ui-passkey]').textContent.trim(), document.querySelector('.ui-signin p.muted').textContent]`), ['register', 'Crear passkey', 'Todavía no hay dueño. Creá una passkey para serlo.']);
+await ev(`document.querySelector('[data-ui-passkey]').click()`); await sleep(2500);
+check('registering lands where the server says', await ev(`location.pathname`), '/kit');
+let c = await cers();
+check('register posts go-webauthn\'s shapes', c.slice(-2), ['/passkey/register/begin ', '/passkey/register/finish id,rawId,response,response.attestationObject,response.clientDataJSON,response.transports,type']);
+await nav('http://localhost:8199/sub/login');
+await ev(`document.querySelector('[data-ui-passkey]').click()`); await sleep(2500);
+check('/sub: signing in keeps the prefix on the server\'s redirect', await ev(`location.pathname`), '/sub/kit');
+c = await cers();
+check('sign-in posts an assertion', c.slice(-1), ['/passkey/login/finish id,rawId,response,response.authenticatorData,response.clientDataJSON,response.signature,response.userHandle,type']);
+
+// 3d-models' shape: a one-time code in the begin body, {ok,id,options}, ?id= on finish
+await nav('http://localhost:8199/login?code');
+await ev(`document.querySelector('#ui-signin-code').value='NOPE-0000'`);
+await ev(`document.querySelector('.ui-signin-code').requestSubmit()`); await sleep(800);
+check('a wrong code: the server\'s error, no navigation', await ev(`[document.getElementById('ui-signin-error').textContent, location.pathname]`), ['código inválido o vencido', '/login']);
+await ev(`document.querySelector('#ui-signin-code').value='ABCD-1234'`);
+await ev(`document.querySelector('.ui-signin-code button').click()`); await sleep(2500);
+c = await cers();
+check('the code goes in the begin body, the id on finish', [c.slice(-2)[0], c.slice(-1)[0].split(' ')[0], await ev(`location.pathname`)], ['/auth/register/begin code,code=ABCD-1234', '/auth/register/finish?id=c1', '/kit']);
+
+// icon nav (tangotracker's): six icons, the initials, search and account fit a 390px phone
+await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'pointer', value: 'coarse' }, { name: 'hover', value: 'none' }] });
+const fits = (sels) => ev(`(()=>{const nav=document.querySelector('.topbar nav');const out=[];for(const s of ${JSON.stringify(sels)})for(const el of document.querySelectorAll(s)){const r=el.getBoundingClientRect();out.push(r.width>=20&&r.left>=0&&r.right<=innerWidth+0.5)};return [out.every(Boolean), out.length, nav.scrollWidth<=nav.clientWidth, document.documentElement.scrollWidth<=innerWidth]})()`);
+await nav('http://127.0.0.1:8199/?nav=icons');
+check('icon nav: each item is its icon, named by its label', await ev(`[...document.querySelectorAll('.topbar nav a')].map(a=>[a.getAttribute('aria-label'), a.title, !!a.querySelector('svg.ui-icon'), a.textContent.trim()].join('|')).slice(0,2)`), ['Lista|Lista|true|', 'Repasar|Repasar|true|']);
+check('icon nav: the current page is marked', await ev(`document.querySelector('.topbar nav a[aria-current=page]').getAttribute('aria-label')`), 'Lista');
+check('390 icon nav: initials, six icons, search and menu all on screen, nothing scrolls', await fits(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 9, true, true]);
+check('390 icon nav: the wordmark stays the link\'s name', await ev(`[document.querySelector('.brand').textContent.replace(/\s+/g,''), getComputedStyle(document.querySelector('.ui-brand-full')).position]`), ['DEMOTRACKERDT', 'absolute']);
+check('390 icon nav: icons are 34px wide, 44px tall; the initials a 44px-tall link', await ev(`(()=>{const r=document.querySelector('.topbar nav a').getBoundingClientRect(),b=document.querySelector('.brand').getBoundingClientRect();return [Math.round(r.width), Math.round(r.height), Math.round(b.height)]})()`), [34, 44, 44]);
+await nav('http://127.0.0.1:8199/items/3');
+check('390 icon nav on a detail page: the back arrow takes the wordmark\'s place', await ev(`getComputedStyle(document.querySelector('.brand')).display`), 'none');
+check('390 icon nav: back, six icons, search and menu fit', await fits(['.topbar-back', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 9, true, true]);
+check('a touch screen: the back arrow and ☰ are 44px', await ev(`['.topbar-back','.ui-account summary'].map(s=>Math.round(document.querySelector(s).getBoundingClientRect().width))`), [44, 44]);
+await send('Emulation.setEmulatedMedia', { features: [] });
+await send('Emulation.setTouchEmulationEnabled', { enabled: false });
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
+await nav('http://127.0.0.1:8199/kit');
+check('1280 icon nav: the full wordmark and the icons', await ev(`[getComputedStyle(document.querySelector('.ui-brand-short')).display, getComputedStyle(document.querySelector('.ui-brand-full')).position, document.querySelectorAll('.topbar nav a.ui-nav-icon').length]`), ['none', 'static', 6]);
+await nav('http://127.0.0.1:8199/?nav=text');
+check('text nav is the default (no icons, no initials)', await ev(`[!!document.querySelector('.ui-nav-icons, .ui-brand-short, .topbar nav svg'), document.querySelector('.topbar nav a').textContent]`), [false, 'Lista']);
+
+// page language: the layout's own words follow Layout.Lang
+await nav('http://127.0.0.1:8199/items/3');
+check('lang es: skip link and back arrow in Spanish', await ev(`[document.querySelector('.skip-link').textContent, document.querySelector('.topbar-back').getAttribute('aria-label')]`), ['Saltar al contenido', 'Volver']);
+
+// deck actions with a JSON body, and a 409 that asks first
+await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+await nav('http://127.0.0.1:8199/triage');
+const snoozes = () => ev(`fetch('/_snoozes').then(r=>r.json())`);
+const n0 = (await snoozes()).length;
+await ev(`window.__asked=[];window.__answer=false;window.confirm=m=>{window.__asked.push(m);return window.__answer};${TOP}.setAttribute('data-ui-body','{"from":"deck"}')`);
+const first = await topId();
+await key('p', 'KeyP'); await sleep(900);
+let sn = await snoozes();
+check('a data-ui-body action posts JSON, the card\'s body merged with the button\'s ({id} filled)', sn[n0], `${first} application/json {"from":"deck","until":"mañana","id":"${first}"}`);
+check('a 409 {confirm} asks with its text', await ev(`window.__asked`), ['¿Seguro? Vence en 45 días']);
+check('cancelled: the card is back on top, no error toast', [await topId(), await ev(`[...document.querySelectorAll('.ui-toast-error')].length`)], [first, 0]);
+await ev(`window.__answer=true`);
+await key('p', 'KeyP'); await sleep(1200);
+sn = await snoozes();
+check('confirmed: sent again with confirm: true, and the deck moves on', [sn[sn.length - 1], (await topId()) !== first], [`${first} application/json {"from":"deck","until":"mañana","id":"${first}","confirm":true}`, true]);
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);

@@ -15,6 +15,8 @@
     <button type="button" class="ui-deck-btn no" data-ui-deck-action="/items/{id}/archive" data-ui-undo="/items/{id}/restore"
             data-ui-swipe="left" data-ui-dir="-1" data-ui-key="ArrowLeft x" aria-label="Archivar">{{icon "x"}}</button>
     <button type="button" class="ui-deck-btn minor" data-ui-deck-undo data-ui-key="u" aria-label="Deshacer" disabled>{{icon "undo"}}</button>
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-action="/snooze/{id}" data-ui-body='{"until":"mañana","id":"{id}"}'
+            data-ui-key="p" aria-label="Posponer">{{icon "clock"}}</button>
     <button type="button" class="ui-deck-btn minor" data-ui-deck-skip data-ui-key="s ArrowDown" aria-label="Saltar">{{icon "skip"}}</button>
     <button type="button" class="ui-deck-btn yes" data-ui-deck-action="/items/{id}/keep" data-ui-undo="/items/{id}/unkeep"
             data-ui-swipe="right" data-ui-dir="1" data-ui-key="ArrowRight k" aria-label="Quedármela">{{icon "check"}}</button>

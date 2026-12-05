@@ -132,7 +132,9 @@ func TestPatternNamesAreNamespaced(t *testing.T) {
 		n := m[1]
 		if !strings.HasPrefix(n, "ui-") && !strings.HasPrefix(n, "btn-") && !strings.HasPrefix(n, "topbar") &&
 			n != "behind" && n != "leaving" && n != "yes" && n != "no" && n != "minor" && n != "done" &&
-			n != "ok" && n != "danger" && n != "invalid" && n != "accent" && n != "slot" {
+			n != "ok" && n != "danger" && n != "invalid" && n != "accent" && n != "slot" &&
+			// The base components, named as context (.ui-reveal-row .btn), not defined here.
+			n != "warn" && n != "btn" {
 			t.Errorf("pattern class .%s is not namespaced", n)
 		}
 	}
@@ -269,7 +271,7 @@ func TestSortTellsThePageAndRebinds(t *testing.T) {
 	// able to make the new list sortable, and to refresh what depends on the
 	// order once a drag is saved.
 	js, _ := ui.JS()
-	for _, want := range []string{"new CustomEvent('ui:sorted'", "sort: Sort", "list.uiSort = true"} {
+	for _, want := range []string{"new CustomEvent('ui:sorted'", "api.sort = Sort", "list.uiSort = true"} {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("ui.js lacks %q", want)
 		}
