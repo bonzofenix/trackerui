@@ -423,15 +423,17 @@ a.tag:hover { color: var(--violet-bright); background: var(--violet-soft); }
   border-color: var(--border); box-shadow: none; }
 .btn-ghost:hover { background: var(--surface-2); border-color: var(--border); box-shadow: none; }
 
-/* Small buttons are compact on every screen, in the body face, sentence case.
- * On a touch screen an invisible ::after takes the tap area to 44px (see the
- * coarse-pointer block) so the look does not change. */
+/* Small buttons are compact on every screen, in the body face, sentence case,
+ * tracked 0.02em like .btn (phototracker's; v0.4's "normal" made them 1-3px
+ * narrower); .btn-del matches. On a touch screen an invisible ::after takes
+ * the tap area to 44px (see the coarse-pointer block) so the look does not
+ * change. */
 .btn-sm { min-height: 32px; padding: var(--s1) var(--s3); font-family: var(--font-body);
-  font-size: 0.8rem; letter-spacing: normal; text-transform: none; }
+  font-size: 0.8rem; letter-spacing: 0.02em; text-transform: none; }
 
 .btn-del { background: transparent; border: 1px solid var(--border);
   color: var(--muted); border-radius: var(--radius-sm); min-height: 36px;
-  font-family: var(--font-body); font-weight: 600; font-size: 0.85rem;
+  font-family: var(--font-body); font-weight: 600; font-size: 0.85rem; letter-spacing: 0.02em;
   padding: var(--s1) var(--s3); cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease; }
 .btn-del:hover { border-color: var(--danger); color: var(--danger); }
@@ -538,6 +540,9 @@ tbody tr:last-child td { border-bottom: none; }
  * strokes in currentColor, so it takes the button's colour. An icon button
  * still needs an aria-label: the icon is aria-hidden. */
 .ui-icon { width: 20px; height: 20px; flex: none; display: block; }
+/* One size for every glyph in an icon button, an app's own svg too. The glyphs
+ * themselves are the line set above: {{icon "edit"}}, not a solid copy. */
+.btn-icon > svg { width: 20px; height: 20px; flex: none; }
 
 .btn-icon {
   display: inline-flex;
@@ -567,6 +572,35 @@ tbody tr:last-child td { border-bottom: none; }
   color: var(--muted); border-radius: var(--radius-sm); flex: none;
 }
 .topbar .topbar-back:hover { color: var(--text); background: var(--surface-2); }
+
+/* ---- Top-bar search (Layout.Search) ------------------------------------ */
+
+/* After the nav, before the slot: it takes the slot's push to the right, so it
+ * sits next to the account menu. "/" focuses it, Escape clears it (ui.js).
+ * The magnifier is an inline svg over the field's left padding. */
+.topbar .ui-search-top { position: relative; flex: none; display: flex; align-items: center;
+  margin: 0 0 0 auto; }
+.topbar .ui-search-top + .slot { margin-left: 0; }
+.ui-search-top .ui-icon { position: absolute; left: 11px; top: 50%; width: 18px; height: 18px;
+  margin-top: -9px; color: var(--muted); pointer-events: none; transition: color 140ms ease; }
+.ui-search-top input[type="search"] { width: 15rem; min-height: 38px; padding: var(--s1) var(--s3) var(--s1) 36px;
+  font-size: 1rem; }
+.ui-search-top input[type="search"]:focus { border-color: var(--violet-bright); }
+/* A query is in the box: the magnifier says so, also when the box is folded. */
+.ui-search-top:has(input:not(:placeholder-shown)) .ui-icon { color: var(--violet-bright); }
+
+/* A phone: the box rests as a 44px magnifier and, while it is typed in, opens
+ * over the whole bar (the bar is its containing block), so nothing beside it
+ * has to give room. On blur it folds back. */
+@media (max-width: 640px) {
+  .ui-search-top input[type="search"] { width: 44px; min-height: 44px; padding: 0 0 0 42px; cursor: pointer; }
+  .ui-search-top .ui-icon { left: 13px; }
+  .ui-search-top input:not(:focus) { color: transparent; }
+  .ui-search-top input:not(:focus)::placeholder { color: transparent; }
+  .ui-search-top input:not(:focus)::-webkit-search-cancel-button { display: none; }
+  .topbar .ui-search-top:focus-within { position: absolute; z-index: 1; inset: 0 var(--s3); margin: 0; }
+  .ui-search-top:focus-within input[type="search"] { width: 100%; padding-right: var(--s3); cursor: text; }
+}
 
 /* ---- Menu (details.menu) ---------------------------------------------- */
 
@@ -671,6 +705,11 @@ input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, selec
   min-height: 48px; margin: var(--s4) 0; color: var(--muted); font-size: 0.9rem; }
 .ui-more:hover { color: var(--violet-bright); }
 .ui-more[aria-busy="true"] { pointer-events: none; opacity: 0.6; }
+/* A page that failed to load (network, an expired session): muted, the link
+ * is the retry. */
+.ui-more[data-ui-error] { color: var(--faint); }
+.ui-more[data-ui-error] .ui-more-retry { color: var(--violet-bright); margin-left: 0.25em; }
+.ui-more[data-ui-error]:hover .ui-more-retry { text-decoration: underline; }
 
 /* Media grid: square thumbnails edge to edge, for photos and videos. */
 .ui-gallery { display: grid; gap: 2px;
@@ -721,7 +760,7 @@ input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, selec
   width: 60px; height: 60px; padding: 0;
   background: var(--surface); color: var(--muted);
   border: 1px solid var(--border); border-radius: 50%; cursor: pointer;
-  transition: color 140ms ease, border-color 140ms ease, background 140ms ease;
+  transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 120ms ease;
 }
 .ui-deck-btn .ui-icon { width: 26px; height: 26px; }
 .ui-deck-btn.yes { color: var(--ok); border-color: var(--ok); }
@@ -731,6 +770,77 @@ input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, selec
 .ui-deck-btn.minor { width: 48px; height: 48px; align-self: center; }
 .ui-deck-btn.minor .ui-icon { width: 20px; height: 20px; }
 .ui-deck-btn:disabled { opacity: 0.35; cursor: default; background: var(--surface); }
+
+/* A third action in violet (the ♥, a swipe up). */
+.ui-deck-btn.accent { color: var(--violet-bright); border-color: var(--violet); }
+.ui-deck-btn.accent:hover { background: var(--violet-soft); }
+.ui-deck-card[data-ui-lean="up"] { border-color: var(--violet); }
+/* The info toggle while its panel is open. */
+.ui-deck-btn[aria-expanded="true"] { color: var(--violet-bright); border-color: var(--violet); }
+.ui-deck-btn:not(:disabled):active { transform: scale(0.94); transition-duration: 80ms; }
+
+/* Labelled buttons (phototracker's): icon over a short word,
+ * <button class="ui-deck-btn yes">{{icon "check"}}<span class="ui-deck-label">Me gusta</span></button>.
+ * A rounded square instead of a circle; the word stays muted so the colour
+ * says which way. On a phone the row shares its width equally. */
+.ui-deck-btn:has(> .ui-deck-label) { flex-direction: column; gap: 3px; width: auto; height: auto;
+  min-width: 72px; min-height: 64px; padding: var(--s2) var(--s3); border-radius: var(--radius); }
+.ui-deck-btn.minor:has(> .ui-deck-label) { align-self: stretch; }
+.ui-deck-btn.minor:has(> .ui-deck-label) .ui-icon { width: 22px; height: 22px; }
+.ui-deck-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-family: var(--font-body); font-size: 0.75rem; font-weight: 600; line-height: 1.1; color: var(--muted); }
+@media (max-width: 640px) {
+  .ui-deck-actions:has(.ui-deck-label) { gap: var(--s2); }
+  .ui-deck-btn:has(> .ui-deck-label) { flex: 1 1 0; min-width: 0; max-width: 88px; padding: var(--s2) var(--s1); }
+}
+
+/* The stamp a drag fades in on the card: the word of the action the release
+ * would take (data-ui-stamp, else the button's label), in that button's colour.
+ * ui.js adds it; data-ui-side is the way the card is going. */
+.ui-deck-stamp {
+  position: absolute; z-index: 1; top: var(--s4); left: var(--s4);
+  max-width: calc(100% - 2 * var(--s5)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 2px var(--s3); border: 3px solid currentColor; border-radius: var(--radius-sm);
+  background: rgba(11, 11, 18, 0.75); color: var(--violet-bright);
+  font-family: var(--font-head); font-size: 1.7rem; font-weight: 700; line-height: 1.15;
+  letter-spacing: 0.06em; text-transform: uppercase;
+  opacity: 0; pointer-events: none; transform: rotate(-12deg); transform-origin: 0 0;
+}
+.ui-deck-stamp[data-ui-side="left"] { left: auto; right: var(--s4); transform: rotate(12deg); transform-origin: 100% 0; }
+.ui-deck-stamp[data-ui-side="up"] { left: 50%; transform: translateX(-50%); }
+
+/* Tap to zoom (data-ui-deck-zoom on the deck): the card's picture, 2.5x at the
+ * tapped point; a drag pans it and a tap fits it again. Zoomed, the card does
+ * not swipe and does not scroll. */
+.ui-deck[data-ui-deck-zoom] .ui-deck-card:has(> img, [data-ui-deck-media]) { cursor: zoom-in; }
+.ui-deck-card.ui-zoomed { overflow: hidden; touch-action: none; cursor: move; }
+/* A deck with a swipe up takes vertical drags too; ui.js gives a card whose
+ * content scrolls its pan-y back (that card swipes up by button or key). */
+.ui-deck-up .ui-deck-card { touch-action: none; }
+
+/* The info panel (data-ui-deck-info): the card on top's details, following
+ * it from card to card. No backdrop, so the card stays live: on a phone a
+ * sheet over the lower part of the card (its top still swipes), beside the
+ * deck where the screen is wide enough. */
+.ui-deck-info {
+  position: absolute; z-index: 4; left: 0; right: 0; bottom: 0; max-height: 58%;
+  display: flex; flex-direction: column;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--radius);
+  animation: ui-info-in 200ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+.ui-deck-info[hidden] { display: none; }
+.ui-deck-info-close { position: absolute; top: var(--s1); right: var(--s1); }
+.ui-deck-info-body { overflow-y: auto; overscroll-behavior: contain; padding: var(--s3) 52px var(--s4) var(--s4); }
+.ui-deck-info-body > :first-child { margin-top: 0; }
+.ui-deck-info-body > :last-child { margin-bottom: 0; }
+.ui-deck-info-body dl { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, 1fr); gap: 2px var(--s3); margin: 0; }
+.ui-deck-info-body dt { color: var(--muted); font-size: 0.85rem; }
+.ui-deck-info-body dd { margin: 0; overflow-wrap: anywhere; }
+.ui-deck-info-body[aria-busy="true"] { opacity: 0.6; }
+@keyframes ui-info-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+@media (min-width: 1100px) {
+  .ui-deck-info { left: calc(100% + var(--s4)); right: auto; top: 0; bottom: auto; width: 300px; max-height: 100%; }
+}
 
 /* ---- Sheet ------------------------------------------------------------ */
 

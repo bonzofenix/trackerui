@@ -104,6 +104,28 @@ type Layout struct {
 	// itself (Nav, Back, Brand.Href, Icon, Styles, Scripts) must include it
 	// already. Empty when the app owns the root.
 	Base string
+	// Search, when set, puts the search box in the top bar, after the nav and
+	// before the slot (the account menu). Set it on every page of an app that
+	// searches; leave it nil on a page that should not have one (a player).
+	Search *Search
+}
+
+// Search is the top-bar search box: a GET form with one search field. "/"
+// focuses it from anywhere on the page (unless a field has the focus), Escape
+// clears it, Enter submits. On a phone it rests as a magnifier and opens
+// over the top bar while it is being typed in.
+type Search struct {
+	// Action is where the form goes: "/search". Root-relative like every
+	// other URL the app writes, so it carries Layout.Base, or WithBase adds it.
+	Action string
+	// Param is the query parameter; empty means "q".
+	Param string
+	// Value is the current query, shown in the field on the results page.
+	Value string
+	// Placeholder is the field's hint ("Buscar clips, profes, tags…").
+	Placeholder string
+	// Label is the field's accessible name; empty uses Placeholder.
+	Label string
 }
 
 // ThemeColor is the colour browser chrome and a launched home-screen app are

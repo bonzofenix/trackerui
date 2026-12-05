@@ -1,0 +1,37 @@
+{{define "content"}}
+{{/* The deck with everything on: drag stamps, labelled buttons, a swipe up
+     (♥), tap-to-zoom on the picture, and the info panel. No search box on
+     this page (Layout.Search is nil): it is all card, like a player. */}}
+<div class="ui-head"><h1>Fotos</h1><span class="ui-count" data-ui-deck-count data-ui-total="{{.Total}}">{{.Total}}</span></div>
+<section class="ui-deck" data-ui-deck data-ui-deck-zoom aria-label="Fotos para decidir">
+  <div class="ui-deck-stage" data-ui-deck-stage>
+    {{range .Items}}
+    <article class="ui-deck-card" data-ui-deck-card data-ui-id="{{.ID}}">
+      <img src="/img/{{.ID}}" alt="{{.Title}}" draggable="false">
+      <template data-ui-deck-info>
+        <h3>{{.Title}}</h3>
+        <dl>
+          <dt>Fecha</dt><dd>{{.ID}} nov 2026, 18:{{printf "%02d" .ID}}</dd>
+          <dt>Cámara</dt><dd>X100V · 23 mm</dd>
+          <dt>Exposición</dt><dd>1/250 · f/4 · ISO 400</dd>
+          <dt>Receta</dt><dd>Classic Chrome</dd>
+        </dl>
+      </template>
+    </article>
+    {{end}}
+    <p class="ui-deck-empty" data-ui-deck-empty hidden>Nada pendiente</p>
+    <noscript><p class="ui-deck-empty"><a href="/gallery">Ver la galería</a></p></noscript>
+  </div>
+  {{with .Next}}<a href="{{.}}" data-ui-deck-more hidden></a>{{end}}
+  <div class="ui-deck-actions">
+    <button type="button" class="ui-deck-btn no" data-ui-deck-action="/items/{id}/archive" data-ui-undo="/items/{id}/restore"
+            data-ui-swipe="left" data-ui-key="ArrowLeft x" data-ui-stamp="Archivar">{{icon "x"}}<span class="ui-deck-label">Archivar</span></button>
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-undo data-ui-key="u" disabled>{{icon "undo"}}<span class="ui-deck-label">Deshacer</span></button>
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-info data-ui-key="i">{{icon "info"}}<span class="ui-deck-label">Info</span></button>
+    <button type="button" class="ui-deck-btn accent" data-ui-deck-action="/items/{id}/fav" data-ui-undo="/items/{id}/unfav"
+            data-ui-swipe="up" data-ui-key="ArrowUp f" data-ui-stamp="Favorita">{{icon "heart"}}<span class="ui-deck-label">Favorita</span></button>
+    <button type="button" class="ui-deck-btn yes" data-ui-deck-action="/items/{id}/like" data-ui-undo="/items/{id}/unlike"
+            data-ui-swipe="right" data-ui-key="ArrowRight l" data-ui-stamp="Me gusta">{{icon "check"}}<span class="ui-deck-label">Me gusta</span></button>
+  </div>
+</section>
+{{end}}

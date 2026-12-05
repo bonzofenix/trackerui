@@ -13,6 +13,12 @@
   <button class="btn btn-sm btn-ghost" type="button">Archivar</button>
   <button class="btn-del" type="button">Borrar</button>
 </p>
+<h2>Acciones</h2>
+<div class="ui-item-end">
+  <a class="btn-icon" href="/items/1" aria-label="Editar">{{icon "edit"}}</a>
+  <a class="btn-icon" href="/img/1" download aria-label="Descargar">{{icon "download"}}</a>
+  <button class="btn-icon danger" type="button" aria-label="Borrar">{{icon "trash"}}</button>
+</div>
 <h2>Iconos</h2>
 <ul class="ui-tags">
   {{range .Icons}}<li><span class="btn-icon" title="{{.}}">{{icon .}}</span><span class="small muted">{{.}}</span></li>{{end}}

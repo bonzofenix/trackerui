@@ -40,8 +40,17 @@
     <a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>
     {{end}}
   </nav>
+  {{with .Layout.Search}}{{template "ui-search" .}}{{end}}
   {{block "slot" .}}{{end}}
 </header>
 <main id="main" class="container" tabindex="-1">{{template "content" .}}</main>
 </body>
 </html>{{end}}
+
+{{/* The top-bar search box (Layout.Search). Also callable from a page or a
+     slot with a *ui.Search: {{template "ui-search" .Layout.Search}}. The icon
+     is inline, not a CSS background, so an app's CSP needs no img-src data:. */}}
+{{define "ui-search"}}{{if .}}<form class="ui-search ui-search-top" action="{{.Action}}" method="get" role="search" data-ui-search>
+  {{icon "search"}}<input type="search" name="{{or .Param "q"}}" value="{{.Value}}" placeholder="{{or .Placeholder " "}}"
+    aria-label="{{or .Label .Placeholder "Search"}}" aria-keyshortcuts="/" enterkeyhint="search" autocomplete="off">
+</form>{{end}}{{end}}
