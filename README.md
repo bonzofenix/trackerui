@@ -486,6 +486,40 @@ A tab with `aria-current="true"` (a scroll-spy) is styled like `"page"`.
 The v0.6 icon nav (items with an `Icon` and no `NavMode`) is unchanged: icons
 only, on every width. New icons for navs: `person` `people` `signout`.
 
+### Row that opens in place (v0.7)
+
+plants' plant rows and 3d-models' print rows: a tap fetches the row's page and
+mounts a part of it under the row. One open at a time, kept in the URL.
+
+```html
+<ul class="ui-list" id="plants" data-ui-expand="[data-detail]">
+  <li class="ui-item" data-ui-id="7">
+    <div class="ui-item-main"><a class="ui-item-title" href="/plant/7">Monstera</a></div>
+    <div class="ui-item-end"><span class="ui-chevron">{{icon "next"}}</span></div>
+  </li>
+</ul>
+```
+
+`data-ui-expand` is the selector pulled out of the fetched page (the first
+match; the page's own `[data-detail]` block is what the app already renders on
+its detail page, so there is no second template). The row needs `data-ui-id`
+and a title link (`data-ui-expand-link` names another). Then:
+
+- the row gets `.ui-open` and the link `aria-expanded`; the panel is
+  `div.ui-item-panel` (full row width, `data-ui-sort-ignore`, so a sortable
+  list does not start a drag inside it), `.ui-skeleton` with `aria-busy` while
+  the page loads;
+- the open row is `?open=ID` (`data-ui-expand-param` renames it), opened and
+  scrolled to on load; an id that is not in the list is dropped;
+- a tap anywhere on the row opens it, a second one closes it. A modifier-click,
+  a tap on a button, link or field in the row, or inside the open panel falls
+  through; a page without the selector, or a failed fetch, navigates to the link;
+- `ui:expanded` and `ui:collapsed` bubble from the row (`detail.id`,
+  `detail.panel`): mount 3d-models' STL viewer on the first, stop it on the
+  second. A list swapped in later: `trackerui.expand(list)`;
+- `.ui-chevron` turns down while the row is open; `.ui-skeleton` is the shimmer
+  for any empty block waiting for content (give it a height).
+
 ### Notes, code, links, colours (v0.6)
 
 - `<p class="ui-note ok" role="status">Guardado.</p>`, `.ui-note.danger` with

@@ -427,6 +427,7 @@ const desk = async () => { await send('Emulation.setTouchEmulationEnabled', { en
 const noScroll = () => ev(`document.documentElement.scrollWidth <= innerWidth`);
 const inView = (sels) => ev(`(()=>{const out=[];for(const s of ${JSON.stringify(sels)})for(const el of document.querySelectorAll(s)){const r=el.getBoundingClientRect();out.push(r.width>=14&&r.left>=-0.5&&r.right<=innerWidth+0.5)};return [out.length, out.every(Boolean)]})()`);
 
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 // -- top bar: NavMode wrap / icons, Brand.Short
 await phone();
 await nav('http://127.0.0.1:8199/kit?navmode=wrap');
@@ -448,6 +449,43 @@ await nav('http://127.0.0.1:8199/kit?navmode=wrap');
 check('1280 wrap: one row, the full wordmark, the nav beside it', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),n=document.querySelector('.topbar nav').getBoundingClientRect();return [Math.abs(n.top-b.top)<30, getComputedStyle(document.querySelector('.ui-brand-short')).display]})()`), [true, 'none']);
 await nav('http://127.0.0.1:8199/kit?navmode=none');
 // ==== end v0.7 topbar ====
+
+// -- row that opens in place
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/expand');
+  const rows = `document.querySelectorAll('#rows > li')`;
+  await ev(`window.__ev=[];for(const t of ['ui:expanded','ui:collapsed'])document.addEventListener(t,e=>window.__ev.push(t+':'+e.detail.id+':'+(e.detail.panel&&e.detail.panel.children.length)))`);
+  await ev(`document.querySelector('#rows > li:nth-child(1) .ui-item-main').click()`); await sleep(500);
+  check(label + ' expand: a tap on the row mounts the detail in a panel, the row is open', await ev(`(()=>{const li=document.querySelector('#rows > li[data-ui-id="1"]');return [li.classList.contains('ui-open'), li.querySelector('.ui-item-panel [data-demo-detail]')!==null, li.querySelector('a.ui-item-title').getAttribute('aria-expanded'), document.querySelector('.ui-item-panel').hasAttribute('data-ui-sort-ignore')]})()`), [true, true, 'true', true]);
+  check(label + ' expand: the URL keeps ?open=1, ui:expanded fired with the panel', await ev(`[location.search, window.__ev]`), ['?open=1', ['ui:expanded:1:1']]);
+  check(label + ' expand: the panel spans the row', await ev(`(()=>{const li=document.querySelector('#rows > li[data-ui-id="1"]').getBoundingClientRect(),p=document.querySelector('.ui-item-panel').getBoundingClientRect();return [p.width>=li.width-40, p.top>=li.top, document.documentElement.scrollWidth<=innerWidth]})()`), [true, true, true]);
+  await ev(`document.querySelector('[data-demo-inner]').click()`); await sleep(150);
+  check(label + ' expand: a tap inside the panel does not close it', await ev(`document.querySelectorAll('.ui-item-panel').length`), 1);
+  await ev(`document.querySelector('#rows > li:nth-child(2) [data-demo-poke]').click()`); await sleep(150);
+  check(label + ' expand: a row\'s own button does not open it', await ev(`document.querySelectorAll('.ui-item-panel').length`), 1);
+  await ev(`document.querySelector('#rows > li:nth-child(3) .ui-item-meta').click()`);
+  await sleep(150);
+  check(label + ' expand: one at a time; the new row shows the shimmer while its page loads', await ev(`(()=>{const p=document.querySelectorAll('.ui-item-panel');return [p.length, p[0].classList.contains('ui-skeleton'), p[0].getAttribute('aria-busy'), getComputedStyle(p[0]).animationName, location.search, window.__ev.slice(1)]})()`), [1, true, 'true', 'ui-shimmer', '?open=3', ['ui:collapsed:1:1']]);
+  await sleep(900);
+  check(label + ' expand: the shimmer goes once the detail is in', await ev(`(()=>{const p=document.querySelector('.ui-item-panel');return [p.classList.contains('ui-skeleton'), p.hasAttribute('aria-busy'), p.querySelector('[data-demo-detail]')!==null]})()`), [false, false, true]);
+  await ev(`document.querySelector('#rows > li[data-ui-id="3"] .ui-item-meta').click()`); await sleep(150);
+  check(label + ' expand: a second tap closes it and clears ?open', await ev(`[document.querySelectorAll('.ui-item-panel').length, location.search, document.querySelector('a.ui-item-title[aria-expanded]').getAttribute('aria-expanded')]`), [0, '', 'false']);
+  await ev(`(()=>{const a=document.querySelector('#rows > li:nth-child(4) a.ui-item-title');a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true,button:0}))})()`); await sleep(150);
+  check(label + ' expand: a modifier-click falls through to the link', await ev(`document.querySelectorAll('.ui-item-panel').length`), 0);
+  await nav('http://127.0.0.1:8199/expand?open=2');
+  check(label + ' expand: ?open=2 opens that row on load', await ev(`[document.querySelector('#rows > li.ui-open').getAttribute('data-ui-id'), !!document.querySelector('.ui-item-panel [data-demo-detail]')]`), ['2', true]);
+  await nav('http://127.0.0.1:8199/expand?open=99');
+  check(label + ' expand: an unknown ?open is dropped', await ev(`[document.querySelectorAll('.ui-item-panel').length, location.search]`), [0, '']);
+}
+await phone();
+await nav('http://127.0.0.1:8199/expand');
+await ev(`document.querySelector('#rows > li[data-ui-id="6"] .ui-item-main').click()`); await sleep(1500);
+check('expand: a detail page without the mount point navigates to the page', await ev(`location.pathname`), '/expand/6');
+await ev(`history.back()`); await sleep(800);
+await ev(`document.querySelector('[data-ui-expand]').insertAdjacentHTML('beforeend','<li class="ui-item" data-ui-id="9"><a class="ui-item-title" href="/expand/1">Nueva</a></li>');window.trackerui.expand(document.querySelector('[data-ui-expand]'));`);
+check('trackerui.expand(list) is safe to call again on a bound list', await ev(`document.querySelectorAll('[data-ui-expand]').length`), 1);
+await desk();
 
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();

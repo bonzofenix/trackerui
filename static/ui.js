@@ -33,6 +33,7 @@
 //   [data-ui-copy=SEL]         copies SEL's text (or value) to the clipboard;
 //   [data-ui-copy-text=TEXT]   copies TEXT. The button says "Copiado" for a moment.
 //   [data-ui-passkey]          loads ui-passkey.js from next to this file (the ceremony)
+//   ul[data-ui-expand=SEL]     a tap on a row opens its detail page's SEL in the row (?open=ID); ui:expanded / ui:collapsed
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -1107,6 +1108,98 @@
 
   document.querySelectorAll('ul[data-ui-sort], ol[data-ui-sort]').forEach(Sort);
 
+  // ---- row that opens in place ------------------------------------------------
+  // <ul class="ui-list" data-ui-expand="[data-detail]">: a tap on a row fetches the
+  // page its title link points at, takes the first SEL from it and mounts that in
+  // the row (div.ui-item-panel, with a shimmer while it loads). One row is open at a
+  // time; the open one is kept in the URL (?open=ID; data-ui-expand-param renames it),
+  // so a refresh or a form that redirects back comes back with it open. A tap on
+  // the open row closes it. Modifier-clicks, middle clicks and taps on the row's own
+  // buttons, links and fields are not ours; a failed fetch (or a page without SEL)
+  // navigates to the link. data-ui-expand-link names the link (default a.ui-item-title).
+  // ui:expanded / ui:collapsed fire on the row (bubbling; detail.panel, detail.id): mount
+  // a viewer there, stop it there. trackerui.expand(list) binds a list swapped in later.
+
+  function Expand(list) {
+    if (list.uiExpand) return;
+    list.uiExpand = true;
+    var sel = list.getAttribute('data-ui-expand');
+    var linkSel = list.getAttribute('data-ui-expand-link') || 'a.ui-item-title';
+    var param = list.getAttribute('data-ui-expand-param') || 'open';
+    var open = null; // {li, panel, link}
+
+    function remember(id) {
+      try {
+        var u = new URL(location.href);
+        if (id) u.searchParams.set(param, id); else u.searchParams.delete(param);
+        history.replaceState(null, '', u);
+      } catch (e) { /* an old browser keeps the URL as it was */ }
+    }
+    function fire(li, type, panel) {
+      li.dispatchEvent(new CustomEvent(type, {bubbles: true, detail: {id: li.getAttribute('data-ui-id'), panel: panel}}));
+    }
+    function close() {
+      if (!open) return;
+      var o = open;
+      open = null;
+      fire(o.li, 'ui:collapsed', o.panel);
+      if (o.panel.parentNode) o.panel.parentNode.removeChild(o.panel);
+      o.li.classList.remove('ui-open');
+      o.link.setAttribute('aria-expanded', 'false');
+      remember('');
+    }
+    function expand(li, scroll) {
+      var link = li.querySelector(linkSel);
+      if (!link) return;
+      close();
+      var panel = document.createElement('div');
+      panel.className = 'ui-item-panel ui-skeleton';
+      panel.setAttribute('data-ui-sort-ignore', '');
+      panel.setAttribute('aria-busy', 'true');
+      li.appendChild(panel);
+      li.classList.add('ui-open');
+      link.setAttribute('aria-expanded', 'true');
+      var me = open = {li: li, panel: panel, link: link};
+      remember(li.getAttribute('data-ui-id'));
+      if (scroll) li.scrollIntoView({block: 'start'});
+      fetchPage(link.href).then(function (doc) {
+        var body = doc.querySelector(sel);
+        if (!body || doc.uiRedirected) throw new Error('no ' + sel); // the sign-in page is not a detail
+        if (open !== me) return; // closed, or another row opened, while it loaded
+        panel.classList.remove('ui-skeleton');
+        panel.removeAttribute('aria-busy');
+        panel.appendChild(document.adoptNode(body));
+        fire(li, 'ui:expanded', panel);
+      }).catch(function () {
+        if (open === me) { open = null; location.href = link.href; } // the page itself always works
+      });
+    }
+
+    list.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var li = e.target.closest && e.target.closest('li[data-ui-id]');
+      if (!li || li.parentNode !== list) return;
+      if (e.target.closest('.ui-item-panel, [data-ui-sort-handle]')) return; // taps inside the open row are its own
+      var hit = e.target.closest('a, button, input, select, textarea, label, summary, form');
+      var link = li.querySelector(linkSel);
+      if (hit && hit !== link && li.contains(hit)) return;
+      if (!link) return;
+      e.preventDefault();
+      if (open && open.li === li) close(); else expand(li, false);
+    });
+
+    var want = new URLSearchParams(location.search).get(param);
+    if (want) {
+      var kids = list.children;
+      for (var i = 0; i < kids.length; i++) {
+        if (kids[i].getAttribute('data-ui-id') === want) { expand(kids[i], true); return; }
+      }
+      remember('');
+    }
+  }
+
+  document.querySelectorAll('[data-ui-expand]').forEach(Expand);
+
   // ---- open on load -----------------------------------------------------------
 
   document.querySelectorAll('dialog[data-ui-open]').forEach(function (d) {
@@ -1129,4 +1222,5 @@
   var api = window.trackerui = window.trackerui || {};
   api.toast = toast;
   api.sort = Sort;
+  api.expand = Expand;
 })();

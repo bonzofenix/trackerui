@@ -88,3 +88,17 @@ func TestNavModeStyles(t *testing.T) {
 		}
 	}
 }
+
+func TestExpandInPlace(t *testing.T) {
+	c, j := css(t), js(t)
+	for _, want := range []string{`[data-ui-expand] > .ui-item.ui-open`, `.ui-item-panel`, `.ui-chevron`, `.ui-skeleton`, `@keyframes ui-shimmer`} {
+		if !strings.Contains(c, want) {
+			t.Errorf("ui.css lacks %s", want)
+		}
+	}
+	for _, want := range []string{`data-ui-expand`, `ui:expanded`, `ui:collapsed`, `api.expand = Expand`, `data-ui-sort-ignore`, `'open'`} {
+		if !strings.Contains(j, want) {
+			t.Errorf("ui.js lacks %s", want)
+		}
+	}
+}

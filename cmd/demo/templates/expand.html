@@ -1,0 +1,17 @@
+{{define "content"}}
+<div class="ui-head"><h1>Filas que se abren</h1></div>
+<ul class="ui-list" id="rows" data-ui-expand="[data-demo-detail]">
+  {{range .Items}}
+  <li class="ui-item" data-ui-id="{{.ID}}">
+    <div class="ui-item-main">
+      <a class="ui-item-title" href="/expand/{{.ID}}">{{.Title}}</a>
+      <div class="ui-item-meta">{{.Meta}}</div>
+    </div>
+    <div class="ui-item-end">
+      <button class="btn-icon" type="button" aria-label="Aviso" data-demo-poke>{{icon "info"}}</button>
+      <span class="ui-chevron">{{icon "next"}}</span>
+    </div>
+  </li>
+  {{end}}
+</ul>
+{{end}}

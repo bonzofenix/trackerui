@@ -385,6 +385,20 @@ func main() {
 	mux.HandleFunc("GET /kit", func(w http.ResponseWriter, req *http.Request) {
 		show(w, "kit", page{Layout: layout(req, "Kit", "/kit", ""), Icons: ui.IconNames()})
 	})
+	mux.HandleFunc("GET /expand", func(w http.ResponseWriter, req *http.Request) {
+		show(w, "expand", page{Layout: layout(req, "Filas", "/expand", ""), Items: all[:8]})
+	})
+	mux.HandleFunc("GET /expand/{id}", func(w http.ResponseWriter, req *http.Request) {
+		id, _ := strconv.Atoi(req.PathValue("id"))
+		if id < 1 || id > 8 {
+			http.NotFound(w, req)
+			return
+		}
+		if id == 3 {
+			time.Sleep(600 * time.Millisecond) // long enough to see the shimmer
+		}
+		show(w, "expand_detail", page{Layout: layout(req, all[id-1].Title, "/expand", "/expand"), Item: all[id-1]})
+	})
 	mux.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, req *http.Request) {
 		id, _ := strconv.Atoi(req.PathValue("id"))
 		if id < 1 || id > len(all) {

@@ -960,6 +960,25 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
   .ui-deck-info { left: calc(100% + var(--s4)); right: auto; top: 0; bottom: auto; width: 300px; max-height: 100%; }
 }
 
+/* ---- Row that opens in place (data-ui-expand) -------------------------- */
+
+/* The row is the target: the whole of it is a tap, the open one grows a panel
+ * the page's width under it. A row's own buttons and links keep their taps. */
+[data-ui-expand] > .ui-item { position: relative; cursor: pointer; }
+[data-ui-expand] > .ui-item.ui-open { flex-wrap: wrap; background: var(--surface-2); }
+.ui-item-panel { flex: 0 0 100%; min-width: 0; max-width: 100%; padding: var(--s1) 0 0; cursor: default; }
+/* A chevron in the row's end (class ui-chevron on an icon) turns down while it is open. */
+.ui-chevron { color: var(--faint); transition: transform 150ms; }
+.ui-open .ui-chevron { transform: rotate(90deg); }
+
+/* Loading shimmer: any empty block that is waiting for its content (give it a
+ * height). The reduced-motion rule below stills it. */
+.ui-skeleton { border-radius: var(--radius);
+  background: linear-gradient(90deg, transparent, var(--surface-3), transparent) 0 0 / 200% 100%;
+  animation: ui-shimmer 1.2s linear infinite; }
+.ui-item-panel.ui-skeleton { min-height: 120px; }
+@keyframes ui-shimmer { to { background-position: -200% 0; } }
+
 /* ---- Sheet ------------------------------------------------------------ */
 
 /* <dialog class="sheet">: a bottom sheet on a phone, a side panel on a wide
