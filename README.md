@@ -1,7 +1,7 @@
 # trackerui
 
 The shared look and feel for the `*tracker` apps — gymtracker, foodtracker,
-tangotracker.
+tangotracker, phototracker, videotracker, booktracker, plants, gigs, 3d-models, loops.
 
 It exists because the design was previously shared by copy-paste. foodtracker's
 stylesheet carried a comment saying its palette "follow[s] gymtracker's
@@ -97,7 +97,8 @@ The same goes for `head`.
 `.card` `.tile` `.block` (+`.ok`/`.warn`/`.danger`/`.idle`) `.grid` `.stat`
 `.badge` (+`.accent`/`.ok`/`.warn`/`.danger`) `.tag` `.btn` `.btn-ghost`
 `.btn-sm` `.btn-del` `.btn-icon` `.chip` `.tablewrap` `.empty` `.eyebrow`
-`.row-between` `.muted` `.small` `.nums` — and the `ui-` patterns below.
+`.row-between` `.muted` `.small` `.nums` `.text-ok` `.text-warn` `.text-danger`
+`.text-accent` `.mono` `.btn-link` `.btn-google` — and the `ui-` patterns below.
 
 Badges follow one formula: solid text colour over the same hue at ~13% alpha.
 
@@ -314,9 +315,15 @@ in-page search form gets the `/` key too by carrying `data-ui-search`.
   sheet on a phone, side panel on a wide screen. Escape, a backdrop click or a
   `[data-ui-sheet-close]` button close it. For details and small edits that should
   not leave the page.
-- `<details class="ui-menu"><summary>…</summary><div class="ui-menu-items">` for
-  account things (API tokens, sign out). Opens with no script; `ui.js` closes it
-  on an outside click and on Escape.
+- `<details class="ui-menu"><summary>…</summary><div class="ui-menu-items">`. Opens
+  with no script; `ui.js` closes it on an outside click and on Escape, and the
+  arrow keys (Home, End) walk its items. **A top-bar menu is ☰**
+  (`<summary class="btn-icon" aria-label="Menú">{{icon "menu"}}</summary>`, which
+  `Layout.Account` renders for you); **⋮ (`{{icon "more"}}`) is for a row's or an
+  item's actions** inside the page. A summary that is a word ("Ordenar") gets a
+  chevron that turns up while open. `.ui-menu-head` is a first line that is not a
+  link (the signed-in address); an `<hr>` separates groups; a link with
+  `aria-current="page"` is marked.
 - `<dialog class="ui-sheet" data-ui-open>` opens as the page loads: the server
   wants it open (a link like `?part=2` that goes straight to its sheet, a form
   that came back with an error).
@@ -337,13 +344,162 @@ in-page search form gets the `/` key too by carrying `data-ui-search`.
 `.ui-gallery` is an edge-to-edge grid of square thumbnails (photos, videos) and
 grows with the same load-more link.
 
+### Account menu (v0.6)
+
+The layout renders it at the right of the top bar from `Layout.Account`, so an
+app needs no `_menu.html`:
+
+```go
+l.Account = &ui.Account{Email: user.Email, Logout: "/logout",
+	Links: []ui.NavItem{{Label: "API tokens", Href: "/tokens", Current: page == "tokens"}}}
+```
+
+☰ in the bar (`aria-label` "Menú" / "Menu", or `Account.Label`); open, the
+address is its first line (`.ui-menu-head`), then the links, then a sign-out
+form posting to `Logout` (left out when empty; `LogoutLabel` renames it). Leave
+`Account` nil on the sign-in page. A page or partial that defines a non-empty
+`slot` still replaces it, and can put it back inside: `{{template "ui-account"
+.Layout}}` (tangotracker's slot with counters).
+
+### Sign-in (v0.6)
+
+`{{template "ui-signin" .SignIn}}` is the whole sign-in page, fed a `ui.SignIn`:
+
+```go
+ui.SignIn{Title: "Plantas", Lang: "es", Passkey: true, HasOwner: hasOwner,
+	Note: "¿Perdiste todos los dispositivos? En el servidor: plants reset-passkeys."}
+ui.SignIn{Title: "Your tango, indexed", Intro: "Sign in to browse the library.", Google: "/auth/google", Error: msg}
+ui.SignIn{Title: "Registrar passkey", Lang: "es", Passkey: true, Code: "Código de un solo uso",   // 3d-models
+	RegisterBegin: base + "/auth/register/begin", RegisterFinish: base + "/auth/register/finish", Redirect: base + "/"}
+```
+
+| field | |
+|---|---|
+| `Passkey`, `HasOwner` | a passkey button: "Entrar con passkey" with an owner, "Crear passkey" (and the one owner line) without one |
+| `Code` | the label of a one-time-code field posted with the registration's begin (`{"code": …}`) |
+| `LoginBegin` `LoginFinish` `RegisterBegin` `RegisterFinish` | the app's ceremony routes; empty is booktracker's `/passkey/{login,register}/{begin,finish}` (plants, gigs, food) after `Base` |
+| `Redirect` | where a finished ceremony goes; empty is the server's `redirect`, else the root |
+| `Google` | the Google sign-in URL: a white Google button (Google's guidelines) |
+| `Error`, `Note` | the error line (server-side: an OAuth "denied"), a small last line |
+| `LoginLabel` `RegisterLabel` `GoogleLabel`, `Lang` | the words; `Lang` "es" or "en" (default) |
+| `Base` | `Layout.Base` for an app that prefixes its own URLs; empty under `WithBase` |
+
+The passkey buttons are `button[data-ui-passkey="login|register"]` carrying
+`data-ui-passkey-begin`, `-finish`, `-redirect`, `-error` (the error line's id) and
+`data-ui-busy`; root-relative, so `WithBase` prefixes them. **`static/ui-passkey.js`**
+runs the ceremony; `ui.js` loads it from next to itself when a page has such a
+button, so no `<script>` tag is needed. It speaks both servers' shapes: a bare
+`{publicKey}` (go-webauthn: booktracker, plants, gigs, food) and 3d-models'
+`{ok, id, options: {publicKey}}` with `?id=` on finish; a non-2xx or `"ok": false`
+writes its `error` in the error line. A server's root-relative `redirect` gets the
+app's prefix back. Messages follow the nearest `lang` (es/en) and can be set per
+button (`data-ui-msg-cancel`, `-exists`, `-unsupported`, `-insecure`). A page that
+drives the ceremony itself calls `trackerui.passkey("login", {begin, finish})`
+(videotracker's per-tab lock); a button fires `ui:passkey` before it navigates,
+and `preventDefault()` keeps the page.
+
+**Mount it on the public mux.** An app that mounts `StaticHandler` on all of
+`/static/` serves it already; one that mounts `ui.css` and `ui.js` on exact paths
+adds `public.Handle("GET "+ui.PasskeyScriptPath, ui.StaticHandler())`.
+
+### Access: API tokens (v0.6)
+
+`{{template "ui-tokens" .Access}}` under the page's heading: a one-row mint form,
+the new secret shown once in a violet box with **Copiar**, the tokens table
+(name, created, last used, a trash icon that asks before it revokes; revoked rows
+stay, struck through), and optionally "Añadir passkey".
+
+```go
+ui.Access{Lang: "es", Tokens: rows, NewToken: secret, Notice: notice, Error: errMsg,
+	RevokeAction: "/tokens/{id}/revoke",            // empty: /tokens/revoke with id=…
+	Passkey: true, PasskeyRedirect: "/tokens?saved=1"}
+// rows: []ui.Token{{ID: "7", Label: "hermes", Created: t, LastUsed: t2, Revoked: zero}}
+```
+
+`MintAction` defaults to `/tokens` (`label=…`); every revoke form also carries
+`id=…`, so both route styles work. `NewToken` is shown on that render only, as the
+stores hand it over once. `Placeholder` sets the label field's hint.
+
+### Confirm and copy (v0.6)
+
+- `data-ui-confirm="¿Revocar hermes?"` on a form, a submit button (it wins over
+  its form: a batch form with one destructive button), a link or a plain button:
+  `window.confirm` first. `{count}` becomes the number of the form's checked
+  `name="id"` boxes. Runs before `data-ui-busy`, htmx and an app's own submit
+  handler, so a cancel stops all of them. For the irreversible; everything else
+  is undo.
+- `data-ui-copy="#new-token"` copies that element's text (or an input's value);
+  `data-ui-copy-text="…"` copies the literal. The button's text reads "Copiado"
+  for a moment (an icon-only button toasts it). Without the clipboard API (http, a
+  refused permission) it falls back to `execCommand`, then to selecting the text.
+
+### Dropdowns (v0.6)
+
+A `select` has one look in every browser: no native arrow, a stroked chevron like
+the icons (two gradients, so a CSP needs no `img-src data:`), the inputs' 44px
+height and padding, the focus ring, dimmed when disabled, dark options. It works
+inside `.ui-field`, `.ui-search` and as `select.ui-inline-edit` (the chevron
+shows on hover and focus). A list box (`multiple`, `size` > 1) keeps no chevron.
+Apps drop their own select rules.
+
+### Icon nav (v0.6)
+
+tangotracker's top bar: give the nav items icons and the bar is icons, with the
+label as `aria-label` and tooltip and `aria-current` on the current page:
+
+```go
+Nav: []ui.NavItem{{Label: "Upload", Href: "/upload", Icon: "upload"}, {Label: "Tags", Href: "/tags", Icon: "tag"},
+	{Label: "Categories", Href: "/categories", Icon: "list"}, {Label: "Teachers", Href: "/teachers", Icon: "graduation"},
+	{Label: "Partners", Href: "/partners", Icon: "users"}, {Label: "History", Href: "/history", Icon: "history"}}
+```
+
+Icons only, on a desktop too. On a phone the wordmark shows its initials ("TT",
+the accent half in violet; the full wordmark stays the link's name), and on a
+detail page the back arrow takes its place; the icons are 36px wide (44px tall),
+so six of them, the search magnifier and ☰ fit at 390px. A nav without icons is
+unchanged.
+
+### Notes, code, links, colours (v0.6)
+
+- `<p class="ui-note ok" role="status">Guardado.</p>`, `.ui-note.danger` with
+  `role="alert"`, `.ui-note.warn`: how the last action went.
+- `.ui-form-error` takes no room while empty or `hidden` (the line a script fills).
+- `code`, `kbd`, `samp`, `pre`, `.mono` are `--font-mono`; inline `code` is a small
+  chip, `pre` a box that wraps.
+- A link in running text (`main` `a` without a class) is violet; classed links keep
+  their look. `.btn-link` is a button that reads as a link.
+- `.text-ok` `.text-warn` `.text-danger` `.text-accent`: status as text colour.
+- `.tablewrap.fit`: a short table that fits a phone (no 520px floor, cells wrap).
+- Data hues `--blue` `--amber` `--pink` (+`-soft`) and chart tokens `--chart-1`…`--chart-6`
+  (violet, blue, amber, green, pink, muted), `--chart-grid`, `--chart-axis`,
+  `--chart-threshold`: a chart or marker uses these, never its own hex.
+
+### Deck: JSON bodies and a confirm on 409 (v0.6)
+
+- `data-ui-body='{"until":"2026-12-12"}'` on a `data-ui-deck-action` button (`{id}`
+  in it is the card's id), and/or on the card (merged, the button's fields win):
+  the action posts that JSON as `application/json` instead of an empty form, same
+  origin as before.
+- An action that answers **409** with `{"confirm": "¿Seguro? Vence en 45 días"}`
+  (or `{"needs_confirm": true, "error": "…"}`) is asked with `window.confirm`; OK
+  sends it again with `"confirm": true` in the JSON (`confirm=1` for a form),
+  Cancel puts the card back with no error. Any other failure toasts the server's
+  `errors[0]` / `error`, else the generic line.
+
+### Page language (v0.6)
+
+`Layout.Lang` ("es" or "en", the default) sets `<html lang>` and the layout's own
+words: the skip link ("Saltar al contenido"), the back arrow ("Volver"), the
+account menu ("Menú", "Salir"). `ui.js` and `ui-passkey.js` word their messages by
+the nearest `lang`. Alan's apps set `"es"`.
+
 ## Action icons
 
 `{{icon "name"}}` renders an inline SVG in the current colour, `aria-hidden`:
 the button around it carries the `aria-label`. Put it in `.btn-icon` (36px,
 44px on touch), `.ui-deck-btn` or a `.btn`.
 
-Icons: `alert` `archive` `back` `check` `download` `edit` `eye-off` `filter` `heart` `info` `more` `next` `play` `plus` `printer` `refresh` `search` `select` `shuffle` `skip` `star` `trash` `undo` `up` `x`
+Icons: `alert` `archive` `back` `check` `clock` `copy` `download` `edit` `eye-off` `filter` `graduation` `grid` `heart` `history` `info` `key` `library` `list` `menu` `more` `next` `play` `plus` `printer` `refresh` `search` `select` `shuffle` `skip` `star` `tag` `trash` `undo` `up` `upload` `user` `users` `x`
 
 ## Behind a path prefix
 
@@ -371,8 +527,9 @@ instead of at the top of it. Nothing reports this.
 
 `.skip-link` — the first focusable element on every page.
 
-`{{define "ui-search"}}` — the layout's search box template. A page or partial
-that defines its own template by that name replaces the box on every page.
+`{{define "ui-search"}}`, `"ui-account"`, `"ui-signin"`, `"ui-tokens"` — the
+layout's templates. A page or partial that defines its own template by one of
+those names replaces it on every page.
 
 The layout also sets `scroll-padding-top: 4.5rem` on `<html>`, so that jumps to
 a fragment clear the sticky top bar. An app with a taller bar should override
@@ -452,6 +609,108 @@ while dragging (its buttons' `aria-label`s), the tooltips and
 - **videotracker**: its search becomes `Layout.Search` when it moves onto
   trackerui.
 - **gymtracker**, **foodtracker**, **plants**: nothing to do for v0.5.
+
+## Moving an app to v0.6
+
+Additive: an app that bumps the pin and changes nothing keeps working. What it
+sees on the bump: every `select` gets the trackerui chevron (and loses its native
+arrow), inline `code`/`pre` get the mono chip/box, unclassed links in `main` turn
+violet, a word `summary` in a `.ui-menu` gets a chevron (tangotracker's and
+phototracker's address summaries), a deck action answering 409 with
+`confirm` now asks instead of failing, and the back arrow is 44px on a touch screen
+(its 36px rule outranked the touch size before). `<html lang>` stays `en` until
+`Layout.Lang` is set. Then, per app — all of it is deletion:
+
+Everywhere: set `Layout.Lang` (`"es"` for plants, gigs, 3d-models, loops); move
+`data-confirm` / `data-copy` attributes to `data-ui-confirm` / `data-ui-copy="#id"`
+**in the same commit** that deletes the app's `confirm.js` / `copy.js` (ui.js does
+not read the old names, so no confirm is asked twice and none is silently lost);
+replace `_menu.html` with `Layout.Account`; mount `ui.PasskeyScriptPath` on the
+public mux where `ui.css`/`ui.js` are mounted by exact path.
+
+- **plants** (its sign-in and tokens pages are unstyled today: `login.html` and
+  `tokens.html` use `.signin`, `.reveal-note`, `.token-reveal`, `.saved-note`,
+  `.form-error`, `.visually-hidden`, which `plants.css` never defines; the partials
+  replace all of them):
+  `templates/login.html` → `{{define "content"}}{{template "ui-signin" .SignIn}}{{end}}` with
+  `ui.SignIn{Title: "Plantas", Lang: "es", Passkey: true, HasOwner: …, Note: "¿Perdiste todos los dispositivos? En el servidor: plants reset-passkeys."}`;
+  `templates/tokens.html` → `<div class="ui-head"><h1>Acceso</h1></div>{{template "ui-tokens" .Access}}` with
+  `ui.Access{Lang: "es", Tokens, NewToken, Notice, Error, Passkey: true, PasskeyRedirect: "/tokens?saved=1"}`
+  (the help paragraph goes: no hint text); delete `templates/_menu.html` →
+  `Account{Links: Nueva planta /plant/new, Acceso y tokens /tokens; Logout: "/logout"}`;
+  delete `static/passkey.js` and `static/confirm.js` and their script tags and allowlist entries
+  (`server.go:114-120`, add `ui.PasskeyScriptPath`); `plants.css`: `.chart .water` `#60a5fa` →
+  `var(--chart-2)`, `.chart .grid` → `var(--chart-grid)`, `.chart .thr` → `var(--chart-threshold)`,
+  `.chart .ax` → `var(--chart-axis)` and `var(--font-mono)`; `advisor/page.go:353` `#fbbf24` → `var(--chart-3)`.
+  Stays: the row expand (until a pattern), soil number, photo, stats.
+- **gigs**: the same templates as plants: `login.html`, `tokens.html` → the partials,
+  `_menu.html` → `Account{Links: Volver al reproductor /, Acceso y tokens /tokens; Logout: "/logout"}`;
+  delete `static/passkey.js`, `static/confirm.js` and **all of `static/gigs.css`**
+  (lines 1-8: `.signin`, `.form-error`, `.saved-note`, `.reveal-note`, `.token-reveal`,
+  `.visually-hidden`) and its `Layout.Styles` entry. The player (`player/app.css`) is not on
+  trackerui yet: out of scope here.
+- **booktracker**: `login.html` → ui-signin (`Title: "Your books, in one place"`, Passkey,
+  HasOwner, the "Lost every device?" Note); `tokens.html` → ui-tokens (routes match the
+  defaults; the API sentence may stay as the page's one line); `settings.html:56` "Add a
+  passkey" → `<button class="btn" data-ui-passkey="register" data-ui-passkey-redirect="/settings?passkey=added">`
+  plus `<p class="ui-form-error" role="alert" hidden></p>`; its passkey remove forms
+  `data-confirm` → `data-ui-confirm`; `_menu.html` → `Account{Links: Settings, API tokens; Logout: "/logout"}`;
+  delete `static/passkey.js`, `static/confirm.js`; `app.css` `:3-5` `.signin`, `:51-53`
+  notes (→ `.ui-note`), `:55-56` reveal, `:58` `.visually-hidden` (→ `.ui-sr-only`), `:40`
+  `.tablewrap{position:relative}` (upstream now). Stays: `:82-87` the passkeys list.
+- **foodtracker**: `login.html` → ui-signin; `tokens.html` → ui-tokens (`Notice: "Saved."`
+  when `.Saved`; the `API_TOKEN` paragraph stays below it) and its script `:79-105`
+  (confirm + copy) goes; `passkeys.html` add button → `data-ui-passkey="register"`;
+  `_menu.html` → `Account{Links: API tokens, Passkeys; Logout: "/auth/logout"}`; delete
+  `static/passkey.js`; `app.css` `:16-19` `.g .a .r .b` → `.text-ok/.text-warn/.text-danger/.text-accent`,
+  `:27` → `.tablewrap.fit`, `:106` `.ui-form-error:empty`, `:119-126` `.signin`, `.reveal-row`,
+  `.token`, `code`.
+- **gymtracker**: `login.html` → ui-signin (`Title: "Carry it forward"`, Intro, `Google: "/auth/google"`);
+  `tokens.html` → ui-tokens (`RevokeAction: "/tokens/{id}/revoke"`); the inline confirms
+  `tokens.html:39`, `session.html:31` (`onsubmit="return confirm(…)"`) and
+  `_logged_sets.html:42` (`hx-confirm`) → `data-ui-confirm` (it runs before htmx);
+  `_menu.html` → `Account{Links: Admin (admins), API tokens; Logout: "/auth/logout"}`;
+  `app.css` `:6-11` `code`, `:14-15` links, `:17-28` `.menu-email`, `:30-31` `.ui-form-error`,
+  `:45-47` `.btn-google`. Stays: `.hero` and `.btn-lg` on the home page.
+- **tangotracker**: nav → `NavItem.Icon` (upload `upload`, tags `tag`, categories `list`,
+  teachers `graduation`, partners `users`, history `history`) and **delete its nav icon CSS**:
+  `app.css:8-110` (masks + the `:root` data URIs it uses), `:1505-1526` brand initials,
+  `:1554-1563` nav/slot on a phone, the `.topbar-back + .brand` rule, and the
+  href-pinning `nav_test.go`; `login.html` → ui-signin (`Google: "/auth/google"`,
+  `Error` when denied); `apitokens.html` → ui-tokens; `_slot.html` "account" →
+  `Account{Email, Links: API tokens (not for partners), Logout: "/auth/logout"}`;
+  delete `static/confirm.js`, `static/copy.js`; `app.css` `:398-422` sign-in + `.btn-google`,
+  `:424-458` and `:1532-1552` account, `:460-492` token reveal and copy, `:1145-1158`
+  `.form-error`/`.saved-note` (→ `.ui-note`), `:1408` fit table (→ `.tablewrap.fit`); the heart
+  `#ff5d7d` (`:690,700,757`) → `var(--pink)`.
+- **phototracker**: `login.html` → ui-signin (`Google: "/auth/google/start"`; when OAuth is off,
+  `Error: "Google sign-in is not configured on this server."` and no `Google`);
+  `tokens.html` → ui-tokens (`RevokeAction: "/tokens/{id}/revoke"`); `_menu.html` →
+  `Account{Email, Links: Recipes, API tokens; Logout: "/logout"}`; delete `static/confirm.js`
+  (its batch Delete keeps `data-ui-confirm` on the button; **`{count}` is now the bare
+  number**: write "¿Borrar {count} fotos?"), `static/copy.js`, `static/usermenu.js`
+  (`aria-current` comes from `Links[].Current`); `app.css` `:13-41` sign-in, `:56-60`
+  `.form-error`, `:64-109` and `:153-185` reveal, copy and `.tokentable`, `:133-151`
+  `.btn-danger` used by revoke, `:206-249` the account menu restyle (`.user-email`,
+  `.ui-menu-items`), and the `summary.user-email`/`usermenu-*` phone rules in `:251-270`.
+- **videotracker**: `static/lock.js` ceremony → `trackerui.passkey("login", {begin, finish})`
+  (or a `data-ui-passkey` button whose `ui:passkey` it cancels to stay on the page);
+  its sign-in → ui-signin (`Google`); `app.css:11,13` select restyles (`.vt-tools select`,
+  `.ui-search > select`) except flex sizing, `:55-57` `.link` (→ a plain link or `.btn-link`),
+  `:174-181` sign-in and lock. Its CSP needs nothing new.
+- **3d-models**: delete `internal/auth/pages.go` (inline `<style>` with system-ui, `#111` and
+  the blue `#2d6cdf` button, and its own ceremony JS). Render `/auth/login` with
+  `ui.SignIn{Title: "3D", Lang: "es", Passkey: true, HasOwner: true, Base: base,
+  LoginBegin: base+"/auth/login/begin", LoginFinish: base+"/auth/login/finish", Redirect: base+"/"}`
+  and `/auth/register` with `{Title: "Registrar passkey", Passkey: true, Code: "Código de un solo uso (authctl code)",
+  RegisterBegin: base+"/auth/register/begin", RegisterFinish: base+"/auth/register/finish", Redirect: base+"/"}`
+  through a `ui.Renderer` (`Layout.Base: base`); serve `ui.css`, `ui.js`, `ui.PasskeyScriptPath`
+  and `ui.FontsPath` on the auth mux. The `{ok, id, options}` answers and `?id=` finish
+  need no change. `/auth/logout` answers JSON, so an `Account.Logout` form needs it to
+  redirect (or keep the current sign-out). `v2tmpl/app.css:48-49` `.v2-flash` → `.ui-note`.
+- **loops**: `Layout.Lang: "es"`; snooze is a deck action with `data-ui-body` and
+  `{{icon "clock"}}`; the `app.js:79` `window.confirm` on a 409 `needs_confirm` goes (the
+  deck asks and resends with `confirm: true`).
 
 ## Releasing, and what a stale branch costs
 
@@ -554,6 +813,7 @@ brand := ui.Brand{Prefix: "TANGO", Suffix: "TRACKER", Href: "/"}
 public.Handle("GET /static/ui.css", ui.StaticHandler())
 public.Handle("GET /static/ui.js", ui.StaticHandler())
 public.Handle("GET "+ui.FontsPath, ui.StaticHandler()) // /static/ui-fonts/
+public.Handle("GET "+ui.PasskeyScriptPath, ui.StaticHandler()) // sign-in, "add a passkey"
 public.Handle("GET /static/", appStatic) // serves /static/icon.png
 public.Handle("GET "+ui.ManifestPath, ui.ManifestHandler(brand, "/static/icon.png"))
 ```

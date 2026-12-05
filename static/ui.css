@@ -91,6 +91,29 @@
 
   --font-head: "Barlow Condensed", "Arial Narrow", sans-serif;
   --font-body: "Barlow", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  /* Tokens, codes, paths: the system's own monospace, no web font. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
+  /* Data hues, for charts and the odd marker that is neither status nor
+   * accent. Named so an app writes var(--blue), not #60a5fa: plants' water
+   * line, its amber series, tangotracker's heart were all off-palette hex. */
+  --blue: #60a5fa;
+  --blue-soft: rgba(96, 165, 250, 0.14);
+  --amber: #fbbf24;
+  --amber-soft: rgba(251, 191, 36, 0.14);
+  --pink: #ff5d7d;
+  --pink-soft: rgba(255, 93, 125, 0.14);
+
+  /* Chart series, in the order a chart takes them, and its furniture. */
+  --chart-1: var(--violet-bright);
+  --chart-2: var(--blue);
+  --chart-3: var(--amber);
+  --chart-4: var(--ok);
+  --chart-5: var(--pink);
+  --chart-6: var(--muted);
+  --chart-grid: var(--border);
+  --chart-axis: var(--faint);
+  --chart-threshold: var(--danger);
 }
 
 * { box-sizing: border-box; }
@@ -152,6 +175,26 @@ h1 + h2, h1 + h3 { margin-top: var(--s4); }
 .muted { color: var(--muted); }
 .small { font-size: 0.85rem; }
 .nums  { font-variant-numeric: tabular-nums; }
+
+/* Status as text colour, from the fixed palette (foodtracker's .g .a .r). */
+.text-ok     { color: var(--ok); }
+.text-warn   { color: var(--warn); }
+.text-danger { color: var(--danger); }
+.text-accent { color: var(--violet-bright); }
+
+/* Monospace: tokens, ids, paths, a curl line. Inline code is a small chip;
+ * a <pre> is a box that wraps rather than running off a phone. */
+code, kbd, samp, pre, .mono { font-family: var(--font-mono); font-size: 0.9em; }
+code { background: var(--surface-2); padding: 1px 6px; border-radius: 5px; }
+pre { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); background: var(--surface-2);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+pre code { background: none; padding: 0; font-size: inherit; }
+
+/* A link in running text reads as a link. Classed links (buttons, rows, tabs)
+ * keep their own look; :where() keeps this at a bare `a`, so any app rule wins. */
+main :where(a:not([class])) { color: var(--violet-bright); }
+main :where(a:not([class])):hover { text-decoration: underline; }
 
 /* ---- Skip link -------------------------------------------------------- */
 
@@ -274,6 +317,15 @@ summary:focus-visible,
 }
 .topbar nav a:hover,
 .topbar nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); }
+
+/* Icon nav (tangotracker's): a NavItem with an Icon is that icon, its label
+ * the aria-label and the tooltip. Icons only, on a phone and a desktop. */
+.topbar nav a.ui-nav-icon { display: inline-flex; align-items: center; justify-content: center;
+  min-width: 44px; min-height: 40px; padding: var(--s1); }
+.topbar nav a.ui-nav-icon[aria-current="page"] { color: var(--violet-bright); }
+/* The wordmark's initials ("TT"), shown in its place on a phone when the nav
+ * is icons; the full wordmark stays the link's accessible name. */
+.ui-brand-short { display: none; }
 
 /* Right-hand slot: user menu, live counters, whatever the app needs. */
 .topbar .slot { margin-left: auto; display: flex; align-items: center;
@@ -484,6 +536,30 @@ input[type="url"], input[type="tel"], select, textarea {
 /* Safari draws type=search as a rounded native field with its own inner
  * padding and a magnifier, so it never matched the other inputs. */
 input[type="search"] { -webkit-appearance: none; appearance: none; }
+
+/* A dropdown: one look in every browser. The native arrow differed per OS
+ * (and tangotracker and videotracker restyled theirs), so it is replaced by a
+ * stroked chevron like the icons, drawn with two gradients (no image, so a
+ * CSP needs no img-src data:). Same height, padding and focus ring as an
+ * input; the option list is the browser's, dark through color-scheme. */
+select {
+  -webkit-appearance: none; appearance: none;
+  padding-right: 36px;
+  background-image:
+    linear-gradient(to top right, transparent calc(50% - 1px), var(--muted) calc(50% - 1px), var(--muted) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to top left, transparent calc(50% - 1px), var(--muted) calc(50% - 1px), var(--muted) calc(50% + 1px), transparent calc(50% + 1px));
+  background-size: 6px 6px, 6px 6px;
+  background-position: right 20px center, right 14px center;
+  background-repeat: no-repeat;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+select:hover { border-color: var(--faint); }
+/* A list box (multiple, size > 1) has no button to put a chevron on. */
+select[multiple], select[size]:not([size="1"]) { padding-right: var(--s3); background-image: none; cursor: default; }
+select option, select optgroup { background: var(--surface-2); color: var(--text); }
+input:disabled, select:disabled, textarea:disabled { opacity: 0.5; cursor: not-allowed; }
+select:disabled:hover { border-color: var(--border); }
 input[type="search"]::-webkit-search-decoration { -webkit-appearance: none; }
 /* Native file inputs otherwise render as grey OS chrome on the dark theme. */
 input[type="file"] { color: var(--muted); font-family: var(--font-body); font-size: 0.9rem; max-width: 100%; }
@@ -518,8 +594,13 @@ input:focus-visible, select:focus-visible, textarea:focus-visible {
 
 /* ---- Tables ----------------------------------------------------------- */
 
-.tablewrap { overflow-x: auto; }
+/* position: relative keeps an sr-only <th> label inside the scroll box (it
+ * escaped the clip and widened the page). */
+.tablewrap { overflow-x: auto; position: relative; }
 .tablewrap table { min-width: 520px; }
+/* A short table that should fit a phone: no 520px floor, cells wrap. */
+.tablewrap.fit table { min-width: 0; }
+.tablewrap.fit td { overflow-wrap: anywhere; }
 
 table { width: 100%; border-collapse: collapse;
   font-variant-numeric: tabular-nums; }
@@ -625,6 +706,23 @@ tbody tr:last-child td { border-bottom: none; }
 }
 .ui-menu-items a:hover, .ui-menu-items button:hover { background: var(--surface-3); }
 .ui-menu-items form { margin: 0; display: contents; }
+.ui-menu-items { max-width: calc(100vw - 2 * var(--s3)); }
+.ui-menu-items a[aria-current="page"] { color: var(--violet-bright); font-weight: 600; }
+.ui-menu-items hr { width: 100%; margin: var(--s1) 0; border: 0; border-top: 1px solid var(--border); }
+/* The menu's heading: the signed-in address (Layout.Account). */
+.ui-menu-head { margin: 0 0 var(--s1); padding: var(--s2) var(--s3); border-bottom: 1px solid var(--border);
+  color: var(--muted); font-size: 0.85rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Open, the summary stays lit, so it reads as the thing that opened. */
+.ui-menu[open] > summary.btn-icon { color: var(--text); background: var(--surface-2); }
+/* A summary that is a word ("Más", an address) gets the chevron a select has,
+ * turned up while open. An icon summary (more, user) needs none. */
+.ui-menu > summary:not(.btn-icon) { display: inline-flex; align-items: center; gap: var(--s2);
+  min-height: 36px; padding: 0 var(--s2); border-radius: var(--radius-sm); color: var(--muted); }
+.ui-menu > summary:not(.btn-icon):hover, .ui-menu[open] > summary:not(.btn-icon) { color: var(--text); background: var(--surface-2); }
+.ui-menu > summary:not(.btn-icon)::after { content: ""; flex: none; width: 7px; height: 7px; margin: -3px 2px 0;
+  border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
+  transition: transform 120ms ease; }
+.ui-menu[open] > summary:not(.btn-icon)::after { margin-top: 3px; transform: rotate(-135deg); }
 
 /* ---- CRUD: list ------------------------------------------------------- */
 
@@ -682,6 +780,8 @@ a.ui-item-title:hover { color: var(--violet-bright); }
 .ui-form-actions { display: flex; align-items: center; gap: var(--s3); }
 .ui-form-actions .ui-end { margin-left: auto; }
 .ui-form-error { color: var(--danger); font-size: 0.9rem; margin: 0; }
+/* The error line a script fills in takes no room while it is empty. */
+.ui-form-error:empty, .ui-form-error[hidden] { display: none; }
 .ui-field.invalid input, .ui-field.invalid select, .ui-field.invalid textarea { border-color: var(--danger); }
 
 /* Edit in place: the value itself is the input. Reads as text until hovered
@@ -694,7 +794,17 @@ input.ui-inline-edit, textarea.ui-inline-edit, select.ui-inline-edit {
 }
 input.ui-inline-edit:hover, textarea.ui-inline-edit:hover, select.ui-inline-edit:hover { border-color: var(--border); }
 input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, select.ui-inline-edit:focus-visible {
-  background: var(--surface-2); border-color: var(--violet);
+  background-color: var(--surface-2); border-color: var(--violet);
+}
+/* An inline select reads as text too: its chevron shows on hover and focus. */
+select.ui-inline-edit { padding-right: 24px; }
+select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
+  background-image:
+    linear-gradient(to top right, transparent calc(50% - 1px), var(--muted) calc(50% - 1px), var(--muted) calc(50% + 1px), transparent calc(50% + 1px)),
+    linear-gradient(to top left, transparent calc(50% - 1px), var(--muted) calc(50% - 1px), var(--muted) calc(50% + 1px), transparent calc(50% + 1px));
+  background-size: 6px 6px, 6px 6px;
+  background-position: right 12px center, right 6px center;
+  background-repeat: no-repeat;
 }
 
 /* ---- Load more -------------------------------------------------------- */
@@ -880,6 +990,69 @@ input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, selec
   font: inherit; font-weight: 600; cursor: pointer; }
 .ui-toast button:hover { background: var(--violet-soft); }
 
+/* ---- Notes, links as buttons ------------------------------------------ */
+
+/* A line that says how the last action went: <p class="ui-note ok"
+ * role="status">Guardado.</p>, .danger with role="alert" for an error, .warn. */
+.ui-note { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-radius: var(--radius-sm);
+  background: var(--surface-2); color: var(--text); font-size: 0.9rem; }
+.ui-note.ok     { background: var(--ok-soft);     color: var(--ok); }
+.ui-note.warn   { background: var(--warn-soft);   color: var(--warn); }
+.ui-note.danger { background: var(--danger-soft); color: var(--danger); }
+
+/* A button that reads as a link ("ver todo", "deshacer" in a sentence). */
+.btn-link { display: inline; padding: 0; margin: 0; min-height: 0; background: none; border: 0;
+  color: var(--violet-bright); font: inherit; cursor: pointer; }
+.btn-link:hover { text-decoration: underline; }
+
+/* ---- Sign-in (ui-signin) ----------------------------------------------- */
+
+.ui-signin { max-width: 24rem; margin: 12vh auto 0; text-align: center; }
+.ui-signin h1 { font-size: 2.2rem; margin-bottom: var(--s2); }
+.ui-signin > p { margin: 0 0 var(--s2); }
+.ui-signin-actions { display: flex; flex-direction: column; gap: var(--s3); margin: var(--s6) 0 var(--s4); }
+.ui-signin-actions .btn { justify-content: center; width: 100%; }
+.ui-signin-code { display: flex; flex-direction: column; gap: var(--s3); }
+.ui-signin-code input { text-align: center; letter-spacing: 0.1em; font-family: var(--font-mono); }
+.ui-signin .ui-note { text-align: left; }
+@media (max-width: 640px) { .ui-signin { margin-top: 8vh; } }
+
+/* Google's guidelines keep its button white with dark text: the one control
+ * that steps out of the dark palette, in the body face. */
+.btn-google { background: #fff; color: #1f1f1f; border-color: #dadce0;
+  font-family: var(--font-body); text-transform: none; letter-spacing: normal; }
+.btn-google:hover { background: #f8f9fa; border-color: #dadce0; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); }
+
+/* ---- Access: API tokens (ui-tokens) ------------------------------------ */
+
+/* The new secret, shown once: bordered in violet so it reads as the one thing
+ * on the page a reload cannot bring back. */
+.ui-reveal { margin: 0 0 var(--s4); padding: var(--s3); border: 1px solid var(--violet);
+  border-radius: var(--radius); background: var(--surface); }
+.ui-reveal > p { margin: 0 0 var(--s2); }
+.ui-reveal > p:last-child { margin: var(--s2) 0 0; }
+.ui-reveal-row { display: flex; align-items: stretch; gap: var(--s2); }
+.ui-reveal-row .btn { flex: none; }
+/* Wraps, so the whole value can be checked; one tap selects all of it. */
+.ui-secret { flex: 1; min-width: 0; margin: 0; padding: var(--s2) var(--s3);
+  white-space: pre-wrap; word-break: break-all; user-select: all; -webkit-user-select: all; }
+@media (max-width: 480px) {
+  .ui-reveal-row { flex-direction: column; }
+  .ui-reveal-row .btn { justify-content: center; min-height: 44px; }
+}
+.btn[data-ui-copied] { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+.btn-icon[data-ui-copied] { color: var(--ok); }
+
+/* A one-field form on one row: a field and its button (mint a token). */
+.ui-inline-form { display: flex; gap: var(--s2); align-items: stretch; margin: 0 0 var(--s4); max-width: 640px; }
+.ui-inline-form input { flex: 1; min-width: 0; }
+.ui-inline-form .btn { flex: none; }
+
+.ui-tokens td:last-child { width: 1%; white-space: nowrap; text-align: right; }
+.ui-tokens td:nth-child(2), .ui-tokens td:nth-child(3) { white-space: nowrap; }
+.ui-tokens .ui-revoked td:first-child { color: var(--muted); text-decoration: line-through; }
+@media (max-width: 480px) { .ui-tokens th, .ui-tokens td { padding: var(--s2) var(--s1); } }
+
 /* ---- Motion ----------------------------------------------------------- */
 
 @keyframes rise {
@@ -909,6 +1082,22 @@ input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, selec
   .topbar nav { gap: var(--s1); }
   .topbar nav a { padding: var(--s2); min-height: 44px;
     display: inline-flex; align-items: center; }
+
+  /* Icon nav on a phone: the initials for the wordmark (and the back arrow
+   * in its place on a detail page, both lead up), 34px icons, a tighter bar,
+   * so six icons, the search magnifier and ☰ fit at 390px, with a 44px back
+   * arrow on a touch screen too. */
+  .topbar.ui-nav-icons { gap: var(--s2); padding-left: var(--s2); padding-right: var(--s2); }
+  .ui-nav-icons nav { gap: 2px; -webkit-mask-image: none; mask-image: none; }
+  .topbar.ui-nav-icons nav a.ui-nav-icon { min-width: 34px; min-height: 44px; padding: var(--s1) 0; }
+  /* The initials are still the way home: a 44px-tall target. */
+  .ui-nav-icons .brand { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 44px; }
+  .ui-nav-icons .ui-brand-full { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .ui-nav-icons .ui-brand-short { display: inline; }
+  .ui-nav-icons .topbar-back { margin-right: 0; }
+  .ui-nav-icons .topbar-back + .brand { display: none; }
+  .ui-nav-icons .slot { gap: var(--s2); flex: none; }
 }
 
 /* Touch targets: 44px on coarse pointers only, so desktop density is kept. */
@@ -918,7 +1107,9 @@ input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, selec
    * padding box, above and below). */
   .btn-sm { position: relative; }
   .btn-sm::after { content: ""; position: absolute; inset: -7px 0; }
-  .btn-icon, .topbar-back { width: 44px; height: 44px; }
+  /* .topbar .topbar-back: its 36px rule above is (0,2,0), so a bare
+   * .topbar-back here never won and the back arrow stayed 36px on a phone. */
+  .btn-icon, .topbar .topbar-back { width: 44px; height: 44px; }
   /* A tag keeps its small label look; only its tap area grows. (It used to grow
    * into a 44px box, so a row of tag links read as big grey buttons.) Filters
    * that are tapped often should be .chip in .ui-filters instead. */
