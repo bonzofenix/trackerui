@@ -459,6 +459,33 @@ detail page the back arrow takes its place; the icons are 36px wide (44px tall),
 so six of them, the search magnifier and ☰ fit at 390px. A nav without icons is
 unchanged.
 
+### Top bar on a phone (v0.7)
+
+One bar, three ways to fit a phone, chosen by `Layout.NavMode`; an app never
+overrides `.topbar` or `nav`:
+
+| `NavMode` | at 640px and below | above |
+|---|---|---|
+| `""` / `"scroll"` | one row, the tabs scroll sideways under a fade | the same row |
+| `"wrap"` | the tabs drop to a second row and wrap; nothing is hidden | one row, wrapping if it must |
+| `"icons"` | an item with an `Icon` is the icon alone (its label is the link's name) | icon and label side by side |
+
+```go
+ui.Layout{
+	Brand:   ui.Brand{Prefix: "FOOD", Suffix: "TRACKER", Href: "/", Short: "FT"},
+	NavMode: "icons",
+	Nav: []ui.NavItem{{Label: "Hoy", Href: "/", Icon: "list"}, {Label: "Gente", Href: "/people", Icon: "people"}},
+}
+```
+
+`Brand.Short` is what a phone shows in place of the wordmark ("FT": the first
+half plain, the rest in the accent; the full wordmark stays the link's name).
+Without it, `"icons"` and the v0.6 icon nav show the initials, and the other
+modes keep the full wordmark. Items without an `Icon` stay text in every mode.
+A tab with `aria-current="true"` (a scroll-spy) is styled like `"page"`.
+The v0.6 icon nav (items with an `Icon` and no `NavMode`) is unchanged: icons
+only, on every width. New icons for navs: `person` `people` `signout`.
+
 ### Notes, code, links, colours (v0.6)
 
 - `<p class="ui-note ok" role="status">Guardado.</p>`, `.ui-note.danger` with
@@ -499,7 +526,7 @@ the nearest `lang`. Alan's apps set `"es"`.
 the button around it carries the `aria-label`. Put it in `.btn-icon` (36px,
 44px on touch), `.ui-deck-btn` or a `.btn`.
 
-Icons: `alert` `archive` `back` `check` `clock` `copy` `download` `edit` `eye-off` `filter` `graduation` `grid` `heart` `history` `info` `key` `library` `list` `menu` `more` `next` `play` `plus` `printer` `refresh` `search` `select` `shuffle` `skip` `star` `tag` `trash` `undo` `up` `upload` `user` `users` `x`
+Icons: `alert` `archive` `back` `check` `clock` `copy` `download` `edit` `eye-off` `filter` `graduation` `grid` `heart` `history` `info` `key` `library` `list` `menu` `more` `next` `people` `person` `play` `plus` `printer` `refresh` `search` `select` `shuffle` `signout` `skip` `star` `tag` `trash` `undo` `up` `upload` `user` `users` `x`
 
 ## Behind a path prefix
 

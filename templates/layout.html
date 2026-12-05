@@ -31,16 +31,17 @@
      reader walks all of it before reaching the content -- on a page of
      filter chips, dozens of stops. Visible only when focused. */}}
 <a class="skip-link" href="#main">{{uiText .Layout.Lang "skip"}}</a>
-<header class="topbar{{if .Layout.NavIcons}} ui-nav-icons{{end}}">
+<header class="topbar{{if .Layout.NavLegacyIcons}} ui-nav-icons{{end}}{{if .Layout.NavWrap}} ui-nav-wrap{{end}}{{if .Layout.NavIconsPhone}} ui-nav-phone-icons{{end}}{{if and (index .Layout.ShortBrand 0) (not .Layout.NavLegacyIcons)}} ui-has-short{{end}}">
   {{with .Layout.Back}}<a class="topbar-back" href="{{.}}" aria-label="{{uiText $.Layout.Lang "back"}}">{{icon "back"}}</a>{{end}}
-  {{if .Layout.NavIcons}}{{$i := .Layout.Brand.Initials}}<a class="brand" href="{{or .Layout.Brand.Href "/"}}"
+  {{$i := .Layout.ShortBrand}}{{if index $i 0}}<a class="brand" href="{{or .Layout.Brand.Href "/"}}"
     ><span class="ui-brand-full">{{.Layout.Brand.Prefix}}<span class="accent">{{.Layout.Brand.Suffix}}</span></span
     ><span class="ui-brand-short" aria-hidden="true">{{index $i 0}}<span class="accent">{{index $i 1}}</span></span></a>
   {{else}}<a class="brand" href="{{or .Layout.Brand.Href "/"}}"
     >{{.Layout.Brand.Prefix}}<span class="accent">{{.Layout.Brand.Suffix}}</span></a>{{end}}
   <nav>
     {{range .Layout.Nav}}
-    {{if .Icon}}<a class="ui-nav-icon" href="{{.Href}}" aria-label="{{.Label}}" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}</a>
+    {{if and .Icon $.Layout.NavIconsPhone}}<a class="ui-nav-icon ui-nav-both" href="{{.Href}}" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}<span class="ui-nav-label">{{.Label}}</span></a>
+    {{else if and .Icon $.Layout.NavLegacyIcons}}<a class="ui-nav-icon" href="{{.Href}}" aria-label="{{.Label}}" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}</a>
     {{else}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
     {{end}}
   </nav>

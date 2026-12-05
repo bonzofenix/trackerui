@@ -316,13 +316,21 @@ summary:focus-visible,
   transition: color 160ms ease, background 160ms ease;
 }
 .topbar nav a:hover,
-.topbar nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); }
+.topbar nav a[aria-current="page"],
+.topbar nav a[aria-current="true"] { color: var(--text); background: var(--surface-2); }
 
 /* Icon nav (tangotracker's): a NavItem with an Icon is that icon, its label
  * the aria-label and the tooltip. Icons only, on a phone and a desktop. */
 .topbar nav a.ui-nav-icon { display: inline-flex; align-items: center; justify-content: center;
   min-width: 44px; min-height: 40px; padding: var(--s1); }
-.topbar nav a.ui-nav-icon[aria-current="page"] { color: var(--violet-bright); }
+.topbar nav a.ui-nav-icon[aria-current="page"],
+.topbar nav a.ui-nav-icon[aria-current="true"] { color: var(--violet-bright); }
+/* NavMode "icons": icon and label on a desktop; the label steps aside on a phone. */
+.topbar nav a.ui-nav-both { gap: var(--s2); padding: var(--s1) var(--s2); }
+.ui-nav-label { white-space: nowrap; }
+/* NavMode "wrap": the nav is not a scroller; it wraps where it stands, and drops
+ * to a row of its own on a phone. Nothing is hidden or faded. */
+.ui-nav-wrap nav { flex-wrap: wrap; overflow: visible; row-gap: 0; }
 /* The wordmark's initials ("TT"), shown in its place on a phone when the nav
  * is icons; the full wordmark stays the link's accessible name. */
 .ui-brand-short { display: none; }
@@ -1087,17 +1095,28 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
    * in its place on a detail page, both lead up), 34px icons, a tighter bar,
    * so six icons, the search magnifier and ☰ fit at 390px, with a 44px back
    * arrow on a touch screen too. */
-  .topbar.ui-nav-icons { gap: var(--s2); padding-left: var(--s2); padding-right: var(--s2); }
-  .ui-nav-icons nav { gap: 2px; -webkit-mask-image: none; mask-image: none; }
-  .topbar.ui-nav-icons nav a.ui-nav-icon { min-width: 34px; min-height: 44px; padding: var(--s1) 0; }
-  /* The initials are still the way home: a 44px-tall target. */
-  .ui-nav-icons .brand { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 44px; }
-  .ui-nav-icons .ui-brand-full { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  .topbar.ui-nav-icons, .topbar.ui-nav-phone-icons { gap: var(--s2); padding-left: var(--s2); padding-right: var(--s2); }
+  .ui-nav-icons nav, .ui-nav-phone-icons nav { gap: 2px; -webkit-mask-image: none; mask-image: none; }
+  .topbar.ui-nav-icons nav a.ui-nav-icon,
+  .topbar.ui-nav-phone-icons nav a.ui-nav-icon { min-width: 34px; min-height: 44px; padding: var(--s1) 0; }
+  /* NavMode "icons": the label is still the link's name, only not drawn. */
+  .ui-nav-phone-icons .ui-nav-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .ui-nav-icons .ui-brand-short { display: inline; }
-  .ui-nav-icons .topbar-back { margin-right: 0; }
-  .ui-nav-icons .topbar-back + .brand { display: none; }
-  .ui-nav-icons .slot { gap: var(--s2); flex: none; }
+  /* A short brand ("TT": the initials, or Brand.Short): the wordmark steps
+   * aside, and the short one is still the way home, a 44px-tall target. */
+  .ui-nav-icons .brand, .ui-has-short .brand, .ui-nav-phone-icons .brand { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 44px; }
+  .ui-nav-icons .ui-brand-full, .ui-has-short .ui-brand-full, .ui-nav-phone-icons .ui-brand-full { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .ui-nav-icons .ui-brand-short, .ui-has-short .ui-brand-short, .ui-nav-phone-icons .ui-brand-short { display: inline; }
+  .ui-nav-icons .topbar-back, .ui-has-short .topbar-back, .ui-nav-phone-icons .topbar-back { margin-right: 0; }
+  .ui-nav-icons .topbar-back + .brand, .ui-has-short .topbar-back + .brand, .ui-nav-phone-icons .topbar-back + .brand { display: none; }
+  .ui-nav-icons .slot, .ui-nav-phone-icons .slot { gap: var(--s2); flex: none; }
+
+  /* NavMode "wrap": brand, search and menu on the first row, every tab on the
+   * second, as wide as the bar. */
+  .topbar.ui-nav-wrap { flex-wrap: wrap; row-gap: 0; }
+  .ui-nav-wrap nav { order: 5; flex: 1 0 100%; -webkit-mask-image: none; mask-image: none; }
+  .ui-nav-wrap .ui-search-top:focus-within { inset: var(--s2) var(--s3) auto; bottom: auto; }
 }
 
 /* Touch targets: 44px on coarse pointers only, so desktop density is kept. */

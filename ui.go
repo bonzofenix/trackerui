@@ -71,6 +71,10 @@ type Brand struct {
 	Prefix string // "TANGO"
 	Suffix string // "TRACKER"
 	Href   string // where the wordmark links, usually "/"
+	// Short is what a phone shows instead of the wordmark ("TT", "FT"): the
+	// first half in plain text, the second in the accent colour. Empty keeps
+	// the full wordmark, except beside an icon nav, which shows the initials.
+	Short string
 }
 
 // Layout is the per-page shell data. Apps embed this in their own page struct
@@ -95,6 +99,13 @@ type Layout struct {
 	// and links the manifest at ManifestPath, which the app serves with
 	// ManifestHandler. Empty renders none of the three.
 	Icon string
+	// NavMode is how the nav fits a phone: "scroll" (the default: one row, it
+	// scrolls sideways under a fade), "wrap" (it drops to a second row and
+	// wraps; nothing is hidden), or "icons" (an item with an Icon is the icon
+	// alone at 640px and below, icon and label above; items without an Icon
+	// stay text). Without NavMode, a nav whose items have Icons is the v0.6 icon
+	// nav (icons only, everywhere) and one without stays "scroll".
+	NavMode string
 	// Back, when set, puts a back arrow before the wordmark linking here. Set
 	// it on every page below the top level (a detail or edit page): the way
 	// back must always be on screen, not only in the browser's chrome, which
@@ -131,6 +142,34 @@ func (l Layout) NavIcons() bool {
 		}
 	}
 	return false
+}
+
+// NavIconsPhone reports NavMode "icons": icon and label on a desktop, the icon
+// alone on a phone.
+func (l Layout) NavIconsPhone() bool { return l.NavMode == "icons" }
+
+// NavWrap reports NavMode "wrap".
+func (l Layout) NavWrap() bool { return l.NavMode == "wrap" }
+
+// NavLegacyIcons reports the v0.6 icon nav: items with an Icon and no NavMode
+// choosing otherwise. It is icons only on every width.
+func (l Layout) NavLegacyIcons() bool { return l.NavIcons() && l.NavMode == "" }
+
+// ShortBrand is what the phone shows in place of the wordmark: Brand.Short
+// split in two (the first half plain, the rest in the accent), else the
+// initials beside an icon nav, else nothing (the full wordmark stays).
+func (l Layout) ShortBrand() [2]string {
+	if s := []rune(l.Brand.Short); len(s) > 0 {
+		h := (len(s) + 1) / 2
+		if len(s) == 1 {
+			return [2]string{string(s), ""}
+		}
+		return [2]string{string(s[:h]), string(s[h:])}
+	}
+	if l.NavIcons() && l.NavMode != "scroll" && l.NavMode != "wrap" {
+		return l.Brand.Initials()
+	}
+	return [2]string{}
 }
 
 // Initials are the wordmark's first letters, plain and accent ("T", "T"),

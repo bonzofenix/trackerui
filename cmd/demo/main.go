@@ -60,6 +60,16 @@ var all = func() []item {
 // nav is text, or icons (tangotracker's) once a page was opened with
 // ?nav=icons (a cookie keeps it; ?nav=text goes back).
 func nav(r *http.Request, cur string) []ui.NavItem {
+	if navMode(r) != "" { // ?navmode=: every item keeps its icon, the layout's NavMode decides what is drawn
+		n := []ui.NavItem{{Label: "Lista", Href: "/", Icon: "list"}, {Label: "Repasar", Href: "/triage", Icon: "select"},
+			{Label: "Fotos", Href: "/deck", Icon: "heart"}, {Label: "Galería", Href: "/gallery", Icon: "grid"},
+			{Label: "Historial", Href: "/kit?h", Icon: "history"}, {Label: "Kit", Href: "/kit", Icon: "library"},
+			{Label: "Acceso", Href: "/tokens", Icon: "key"}}
+		for i := range n {
+			n[i].Current = n[i].Href == cur
+		}
+		return n
+	}
 	n := []ui.NavItem{{Label: "Lista", Href: "/", Icon: "list"}, {Label: "Repasar", Href: "/triage", Icon: "select"},
 		{Label: "Fotos", Href: "/deck", Icon: "heart"}, {Label: "Galería", Href: "/gallery", Icon: "grid"},
 		{Label: "Historial", Href: "/kit?h", Icon: "history"}, {Label: "Kit", Href: "/kit", Icon: "library"}}
@@ -79,11 +89,26 @@ func nav(r *http.Request, cur string) []ui.NavItem {
 	return n
 }
 
+// navMode is ?navmode= (or its cookie): scroll, wrap or icons -> Layout.NavMode; "none" goes back to the v0.6 nav.
+func navMode(r *http.Request) string {
+	v := r.URL.Query().Get("navmode")
+	if c, err := r.Cookie("navmode"); err == nil && v == "" {
+		v = c.Value
+	}
+	if v == "none" {
+		return ""
+	}
+	return v
+}
+
 // navCookie remembers ?nav= for the pages after it.
 func navCookie(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if v := r.URL.Query().Get("nav"); v != "" {
 			http.SetCookie(w, &http.Cookie{Name: "nav", Value: v, Path: "/"})
+		}
+		if v := r.URL.Query().Get("navmode"); v != "" {
+			http.SetCookie(w, &http.Cookie{Name: "navmode", Value: v, Path: "/"})
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -92,10 +117,17 @@ func navCookie(next http.Handler) http.Handler {
 // layout puts the search box and the account menu on every page; the photo
 // deck drops the search (a page that is all card, like a player).
 func layout(r *http.Request, title, cur, back string) ui.Layout {
-	return ui.Layout{Title: title, Brand: ui.Brand{Prefix: "DEMO", Suffix: "TRACKER", Href: "/"},
+	l := ui.Layout{Title: title, Brand: ui.Brand{Prefix: "DEMO", Suffix: "TRACKER", Href: "/"},
 		Nav: nav(r, cur), Back: back, Search: &ui.Search{Action: "/", Placeholder: "Buscar cosas…"}, Lang: "es",
 		Account: &ui.Account{Email: "alan@example.com", Logout: "/logout",
 			Links: []ui.NavItem{{Label: "Acceso y tokens", Href: "/tokens", Current: cur == "/tokens"}}}}
+	if m := navMode(r); m != "" {
+		l.NavMode = m
+		if r.URL.Query().Get("short") != "" || m == "wrap" {
+			l.Brand.Short = "DT"
+		}
+	}
+	return l
 }
 
 // signedOut is the sign-in page's layout: no nav, search or account.

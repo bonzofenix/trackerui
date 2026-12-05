@@ -421,6 +421,34 @@ await ev(`window.__answer=true`);
 await key('p', 'KeyP'); await sleep(1200);
 sn = await snoozes();
 check('confirmed: sent again with confirm: true, and the deck moves on', [sn[sn.length - 1], (await topId()) !== first], [`${first} application/json {"from":"deck","until":"mañana","id":"${first}","confirm":true}`, true]);
+// ==== v0.7 ====
+const phone = async () => { await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true }); };
+const desk = async () => { await send('Emulation.setTouchEmulationEnabled', { enabled: false }); await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }); };
+const noScroll = () => ev(`document.documentElement.scrollWidth <= innerWidth`);
+const inView = (sels) => ev(`(()=>{const out=[];for(const s of ${JSON.stringify(sels)})for(const el of document.querySelectorAll(s)){const r=el.getBoundingClientRect();out.push(r.width>=14&&r.left>=-0.5&&r.right<=innerWidth+0.5)};return [out.length, out.every(Boolean)]})()`);
+
+// -- top bar: NavMode wrap / icons, Brand.Short
+await phone();
+await nav('http://127.0.0.1:8199/kit?navmode=wrap');
+check('390 wrap: brand initials ("DT"), nav on a second row, every tab on screen, no sideways scroll', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),n=document.querySelector('.topbar nav').getBoundingClientRect();return [getComputedStyle(document.querySelector('.ui-brand-short')).display !== 'none', n.top>=b.bottom-1, getComputedStyle(document.querySelector('.topbar nav')).overflowX]})()`), [true, true, 'visible']);
+check('390 wrap: all seven tabs visible and inside the bar', await inView(['.topbar nav a']), [7, true]);
+check('390 wrap: menu and search stay on the first row', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),m=document.querySelector('.ui-account summary').getBoundingClientRect();return Math.abs(m.top+m.height/2-(b.top+b.height/2))<30})()`), true);
+check('390 wrap: page does not scroll sideways', await noScroll(), true);
+check('390 wrap: the tabs are text with the current one marked', await ev(`[document.querySelector('.topbar nav svg'), document.querySelector('.topbar nav a[aria-current=page]').textContent.trim()]`), [null, 'Kit']);
+await nav('http://127.0.0.1:8199/kit?navmode=icons');
+check('390 icons: the label is hidden but is the link\'s name; icons only', await ev(`(()=>{const a=document.querySelector('.topbar nav a');return [a.getBoundingClientRect().width<=44, getComputedStyle(a.querySelector('.ui-nav-label')).position, a.textContent.trim(), !!a.querySelector('svg')]})()`), [true, 'absolute', 'Lista', true]);
+check('390 icons: seven icons, initials, search and menu on screen', await inView(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [10, true]);
+check('390 icons: page does not scroll sideways', await noScroll(), true);
+await nav('http://127.0.0.1:8199/kit?navmode=scroll&short=1');
+check('390 scroll: the short brand shows, the nav scrolls inside its own box', await ev(`(()=>{const n=document.querySelector('.topbar nav');return [getComputedStyle(document.querySelector('.ui-brand-short')).display !== 'none', getComputedStyle(n).overflowX, document.documentElement.scrollWidth<=innerWidth]})()`), [true, 'auto', true]);
+await desk();
+await nav('http://127.0.0.1:8199/kit?navmode=icons');
+check('1280 icons: icon and label side by side, the full wordmark', await ev(`(()=>{const a=document.querySelector('.topbar nav a'),l=a.querySelector('.ui-nav-label').getBoundingClientRect();return [l.width>20, getComputedStyle(document.querySelector('.ui-brand-short')).display, getComputedStyle(document.querySelector('.ui-brand-full')).position]})()`), [true, 'none', 'static']);
+await nav('http://127.0.0.1:8199/kit?navmode=wrap');
+check('1280 wrap: one row, the full wordmark, the nav beside it', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),n=document.querySelector('.topbar nav').getBoundingClientRect();return [Math.abs(n.top-b.top)<30, getComputedStyle(document.querySelector('.ui-brand-short')).display]})()`), [true, 'none']);
+await nav('http://127.0.0.1:8199/kit?navmode=none');
+// ==== end v0.7 topbar ====
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);
