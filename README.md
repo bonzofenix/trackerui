@@ -25,7 +25,31 @@ as one family.
 | `--text` / `--muted` / `--faint` | `#f1f1f7` / `#9a9ab5` / `#8a8aa6` | text ramp |
 | `--ok` / `--warn` / `--danger` | `#22c55e` / `#f59e0b` / `#ef4444` | status, never themed |
 
-Type is Barlow Condensed (headings, 700, uppercase) over Barlow (body).
+Type is Barlow Condensed (headings and buttons, uppercase) over Barlow (body).
+
+## Fonts are self-hosted
+
+The fonts ship inside the module: the woff2 files of Barlow 400/500/600/700 and
+Barlow Condensed 500/600/700 (latin subset, from Google Fonts, SIL OFL 1.1 —
+the licence is `static/ui-fonts/OFL.txt`) are embedded, `ui.css` declares them
+with `@font-face`, and `StaticHandler` serves them under `ui.FontsPath`
+(`/static/ui-fonts/`, cached for a year). No page asks Google for anything, so
+an app's CSP needs no `fonts.googleapis.com` / `fonts.gstatic.com`:
+`font-src 'self'` (or `default-src 'self'`) is enough.
+
+`ui.FontLink` is kept so apps still compile, but it is **empty**: the
+`@font-face` rules live in `ui.css`, so the stylesheet link is all a page needs.
+The layout still calls the `fontLink` template func (an app that overrode it to
+put tags in `<head>` keeps working); use the `head` block for that instead.
+
+The font URLs in `ui.css` are relative to it, so they follow a path prefix. An
+app that mounts `StaticHandler` on all of `/static/` serves them already; one
+that mounts `ui.css` and `ui.js` on their exact paths must mount the fonts too,
+or every page silently falls back to a system font:
+
+```go
+mux.Handle("GET "+ui.FontsPath, ui.StaticHandler())
+```
 
 Only `--container` is meant to vary, via `Layout.Width` — a media grid wants
 more room than a dashboard.
@@ -46,12 +70,19 @@ r.Render(w, "library", data)   // data has a Layout field
 ```
 
 Each page template defines `content`, and may define `slot` to fill the top
-bar's right-hand area:
+bar's right-hand area and `head` to add tags at the end of `<head>`:
 
 ```html
 {{define "content"}}<h1>Library</h1>{{end}}
 {{define "slot"}}<div class="slot">192 organized</div>{{end}}
+{{define "head"}}<meta name="apple-mobile-web-app-title" content="Food">{{end}}
 ```
+
+`head` is for what only the app knows: the name iOS suggests for the home
+screen (`apple-mobile-web-app-title`; without it iOS offers the `<title>`,
+"FOODTRACKER"), extra icon links, a preload. It renders after the shared tags,
+so it can override one. Put it in a `_head.html` partial to have it on every
+page.
 
 Pages are parsed one set each, because they all define `content` — a single
 set would let the last file win and every page would render identically.
@@ -59,6 +90,7 @@ set would let the last file win and every page would render identically.
 Files named `_*.html` are partials: parsed into every page and never a page
 themselves. Put the shared `slot` (an account menu) in `_menu.html` once; a
 page that defines its own `slot` (the sign-in page: an empty one) overrides it.
+The same goes for `head`.
 
 ## Components
 
@@ -68,6 +100,15 @@ page that defines its own `slot` (the sign-in page: an empty one) overrides it.
 `.row-between` `.muted` `.small` `.nums` — and the `ui-` patterns below.
 
 Badges follow one formula: solid text colour over the same hue at ~13% alpha.
+
+Buttons are phototracker's (the family's since v0.4): `.btn` is Barlow
+Condensed, uppercase, white on `--violet-dark` (`--violet` itself is under AA
+with white), 44px tall. `.btn-sm` and `.btn-del` are compact and in the body
+face, sentence case; `.btn-sm` stays 32px on a phone too, and an invisible
+`::after` takes its tap area to 44px. A disabled `.btn` (`disabled` or
+`aria-disabled="true"`) keeps its colour, dimmed to half, with no hover and a
+not-allowed cursor: a selection-gated Like still reads as violet, a busy
+"Imprimir" no longer looks pressable.
 
 ## Patterns
 
@@ -99,6 +140,16 @@ One row per item: name, one line of meta, actions as icons. Long text belongs
 on the detail page. The load-more link is a real link; `ui.js` fetches it,
 appends the next page's `#items` children and loads the next one by itself as
 it nears the viewport. Render it only when there is a next page.
+
+After each page is appended, the list fires a bubbling `ui:loaded` event:
+`detail.nodes` is the array of new children, `detail.more` is false once the
+last page is in. Wire what the new rows need there (thumbnail hover, a counter):
+
+```js
+document.getElementById('items').addEventListener('ui:loaded', function (e) {
+  e.detail.nodes.forEach(wireHover);
+});
+```
 
 Order that matters (a print queue, a setlist): `<ul class="ui-list"
 data-ui-sort="/cosas/{id}/move">` with `data-ui-id` on each row. Hold a row and
@@ -193,7 +244,7 @@ grows with the same load-more link.
 the button around it carries the `aria-label`. Put it in `.btn-icon` (36px,
 44px on touch), `.ui-deck-btn` or a `.btn`.
 
-Icons: `archive` `back` `check` `edit` `filter` `heart` `info` `more` `next` `plus` `printer` `search` `skip` `trash` `undo` `up` `x`
+Icons: `alert` `archive` `back` `check` `download` `edit` `eye-off` `filter` `heart` `info` `more` `next` `play` `plus` `printer` `refresh` `search` `select` `shuffle` `skip` `star` `trash` `undo` `up` `x`
 
 ## Behind a path prefix
 
@@ -232,6 +283,24 @@ equal specificity**. They do not win automatically: a shared rule written as a
 type selector (`button:focus-visible`, (0,2,1)) outranks an app's bare class
 (`.heart:focus-visible`, (0,2,0)) regardless of load order. When overriding
 something the shared sheet styles by element, match or beat its specificity.
+
+## Moving an app to v0.4
+
+- **Fonts**: if the app mounts `ui.css`/`ui.js` on exact paths, also mount
+  `ui.FontsPath`. Drop `fonts.googleapis.com` and `fonts.gstatic.com` from its
+  CSP, and any test that expects a Google Fonts link. An override of the
+  `fontLink` func that adds head tags moves to a `head` block.
+- **Buttons**: delete any override that brought back uppercase condensed
+  buttons or compact `.btn-sm` (phototracker's "Buttons: phototracker's look,
+  kept" block): it is the default now. A `.btn` that was sentence case is
+  uppercase now.
+- **Icons**: delete local copies of `download` `shuffle` `refresh` `eye-off`
+  `star` `play` `alert` `select` and any `icon` func that wraps `ui.Icon` for
+  them.
+- **Manifest**: an app that served its own manifest for the 192 or maskable
+  icon (or its label) can use `ui.ManifestHandler` with the options above.
+- **Load more**: a script that re-implemented `data-ui-more` only to hear about
+  appended rows can listen for `ui:loaded` instead.
 
 ## Releasing, and what a stale branch costs
 
@@ -299,7 +368,23 @@ to write icon markup.
    rejects an install icon that is not square or is under 144px, and DevTools
    flags one whose real size differs from the declared one.
 2. Set `Layout.Icon` to that URL on every page.
-3. Mount the manifest at `ui.ManifestPath`, passing the same URL.
+3. Mount the manifest at `ui.ManifestPath`, passing the same URL, plus any of
+   the optional extras below.
+
+The manifest options (all optional; with none the manifest lists only the 512):
+
+| option | adds |
+|---|---|
+| `ui.WithIcon192(src)` | a `192x192` PNG, for the Android launcher and install prompt |
+| `ui.WithMaskableIcon(src)` | a `512x512` PNG with `"purpose": "maskable"`: full bleed, opaque to the edges, the glyph inside the central 80%. Without one Android shrinks the icon onto a white plate |
+| `ui.WithShortName(name)` | the Android home-screen label (`"Food"`); `name` stays the wordmark. iOS reads `apple-mobile-web-app-title` from the `head` block instead |
+
+```go
+public.Handle("GET "+ui.ManifestPath, ui.ManifestHandler(brand, "/static/icon-512.png",
+	ui.WithIcon192("/static/icon-192.png"),
+	ui.WithMaskableIcon("/static/icon-maskable-512.png"),
+	ui.WithShortName("Food")))
+```
 
 Serve the icon and the manifest on the **public** mux, next to
 `/static/ui.css` and `/login`. Browsers fetch both before anyone signs in, and
@@ -307,15 +392,17 @@ fetch the manifest without cookies, so behind a sign-in gate install breaks
 with no error anywhere.
 
 An app that serves its own `/static/` cannot also mount `ui.StaticHandler()`
-there: registering one pattern twice panics. Mount the shared sheet and script
-on their exact paths instead (an app that mounts only `ui.css` gets a 404 for
-`ui.js` and none of the patterns' behaviour):
+there: registering one pattern twice panics. Mount the shared sheet, script and
+fonts on their own paths instead (an app that mounts only `ui.css` gets a 404
+for `ui.js` and none of the patterns' behaviour; one that skips the fonts gets
+a system font):
 
 ```go
 brand := ui.Brand{Prefix: "TANGO", Suffix: "TRACKER", Href: "/"}
 
 public.Handle("GET /static/ui.css", ui.StaticHandler())
 public.Handle("GET /static/ui.js", ui.StaticHandler())
+public.Handle("GET "+ui.FontsPath, ui.StaticHandler()) // /static/ui-fonts/
 public.Handle("GET /static/", appStatic) // serves /static/icon.png
 public.Handle("GET "+ui.ManifestPath, ui.ManifestHandler(brand, "/static/icon.png"))
 ```

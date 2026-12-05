@@ -34,6 +34,7 @@ type page struct {
 	Next   string
 	Total  int
 	Open   bool // ?info opens the sheet on load (data-ui-open)
+	Icons  []string
 }
 
 const perPage = 12
@@ -48,7 +49,7 @@ var all = func() []item {
 }()
 
 func nav(cur string) []ui.NavItem {
-	n := []ui.NavItem{{Label: "Lista", Href: "/"}, {Label: "Repasar", Href: "/triage"}, {Label: "Galería", Href: "/gallery"}}
+	n := []ui.NavItem{{Label: "Lista", Href: "/"}, {Label: "Repasar", Href: "/triage"}, {Label: "Galería", Href: "/gallery"}, {Label: "Kit", Href: "/kit"}}
 	for i := range n {
 		n[i].Current = n[i].Href == cur
 	}
@@ -96,6 +97,9 @@ func main() {
 	mux.HandleFunc("GET /gallery", func(w http.ResponseWriter, req *http.Request) {
 		items, next := slice(req)
 		show(w, "gallery", page{Layout: layout("Galería", "/gallery", ""), Items: items, Next: next})
+	})
+	mux.HandleFunc("GET /kit", func(w http.ResponseWriter, req *http.Request) {
+		show(w, "kit", page{Layout: layout("Kit", "/kit", ""), Icons: ui.IconNames()})
 	})
 	mux.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, req *http.Request) {
 		id, _ := strconv.Atoi(req.PathValue("id"))

@@ -82,12 +82,15 @@ check('refill fetched page 2 (card 13 present)', await ev(`!!document.querySelec
 // list: load more appends on scroll
 await nav('http://127.0.0.1:8199/');
 check('list starts with >=12 (prefetch may add a page)', (await ev(`document.querySelectorAll('#items .ui-item').length`)) >= 12, true);
+await ev(`(()=>{window.__loaded=[];document.addEventListener('ui:loaded',e=>window.__loaded.push({on:e.target.id,n:e.detail.nodes.length,rows:e.detail.nodes.every(x=>x.parentNode===e.target&&x.matches('li.ui-item')),more:e.detail.more}))})()`);
 await ev(`window.scrollTo(0, document.body.scrollHeight)`); await sleep(1000);
 const n = await ev(`document.querySelectorAll('#items .ui-item').length`);
 check('scroll loaded more (>12)', n > 12, true);
 await ev(`(async()=>{for(let i=0;i<8;i++){window.scrollTo(0,document.body.scrollHeight);await new Promise(r=>setTimeout(r,500))}})()`);
 check('all 60 loaded', await ev(`document.querySelectorAll('#items .ui-item').length`), 60);
 check('link removed at the end', await ev(`!!document.querySelector('a[data-ui-more]')`), false);
+check('each appended page fires ui:loaded on the list with its new rows', await ev(`window.__loaded.length>0&&window.__loaded.every(x=>x.on==='items'&&x.n===12&&x.rows)`), true);
+check('the last ui:loaded says there is no more', await ev(`window.__loaded[window.__loaded.length-1].more`), false);
 
 // menu: opens, outside click closes, Escape closes
 await ev(`document.querySelector('details.ui-menu summary').click()`);
@@ -136,6 +139,19 @@ check('data-ui-open opens the sheet on load', await ev(`document.getElementById(
 
 // toast API
 check('toast shows', await ev(`(trackerui.toast('hola'), document.querySelector('.ui-toast').textContent)`), 'hola');
+
+// fonts: self-hosted, every weight the sheet uses loads, nothing from Google
+await nav('http://127.0.0.1:8199/kit');
+check('fonts load from the app', await ev(`document.fonts.ready.then(()=>Promise.all(['400 16px Barlow','600 16px Barlow','700 16px Barlow','600 16px "Barlow Condensed"','700 16px "Barlow Condensed"'].map(f=>document.fonts.load(f).then(l=>l.length>0)))).then(r=>r.every(Boolean))`), true);
+check('no request leaves the app', await ev(`performance.getEntriesByType('resource').map(r=>new URL(r.name).host).filter(h=>h!==location.host).join(',')`), '');
+check('buttons are condensed uppercase', await ev(`(()=>{const s=getComputedStyle(document.querySelector('.btn:not(.btn-sm)'));return s.textTransform+' '+s.fontFamily.split(',')[0]})()`), 'uppercase "Barlow Condensed"');
+
+// a compact .btn-sm keeps 32px on a touch screen but takes taps 44px tall
+await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+await send('Emulation.setEmitTouchEventsForMouse', { enabled: true, configuration: 'mobile' });
+await nav('http://127.0.0.1:8199/kit');
+check('.btn-sm stays 32px on touch', await ev(`Math.round(document.querySelector('.btn-sm').getBoundingClientRect().height)`), 32);
+check('.btn-sm takes a tap 6px above and below it', await ev(`(()=>{const b=document.querySelector('.btn-sm'),r=b.getBoundingClientRect(),x=r.left+r.width/2;return [r.top-6,r.bottom+5].every(y=>b.contains(document.elementFromPoint(x,y)))})()`), true);
 
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();

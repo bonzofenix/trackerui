@@ -168,9 +168,66 @@ func TestBasePrefixesTheSharedAssets(t *testing.T) {
 }
 
 func TestDisabledButtonLooksDisabled(t *testing.T) {
-	// Regression: a disabled .btn kept the violet fill, so "Imprimir" looked pressable while the printer was busy.
-	if !strings.Contains(cssText(t), ".btn:disabled") {
-		t.Error("no .btn:disabled rule")
+	// Regression: a disabled .btn kept the violet fill at full strength, so
+	// "Imprimir" looked pressable while the printer was busy. Since v0.4 it
+	// keeps its colour (phototracker's Like stays violet with nothing
+	// selected) but is dimmed, and gets no hover lift.
+	css := cssText(t)
+	m := regexp.MustCompile(`(?s)\.btn:disabled, \.btn\[aria-disabled="true"\] \{(.*?)\}`).FindStringSubmatch(css)
+	if m == nil {
+		t.Fatal("no .btn:disabled rule")
+	}
+	for _, want := range []string{"opacity: 0.5", "cursor: not-allowed", "box-shadow: none"} {
+		if !strings.Contains(m[1], want) {
+			t.Errorf(".btn:disabled lacks %q", want)
+		}
+	}
+	if !strings.Contains(css, `.btn:where(:not(:disabled, [aria-disabled="true"])):hover {`) {
+		t.Error(".btn:hover must skip a disabled button (and stay at .btn:hover's specificity)")
+	}
+	if regexp.MustCompile(`(?m)^\.btn:hover`).MatchString(css) {
+		t.Error("an unguarded .btn:hover lifts a disabled button")
+	}
+}
+
+func TestButtonsHavePhototrackersLook(t *testing.T) {
+	// Alan chose phototracker's buttons for the family (v0.4): .btn condensed
+	// uppercase like the headings, .btn-sm compact in the body face.
+	css := cssText(t)
+	btn := regexp.MustCompile(`(?s)\n\.btn \{(.*?)\n\}`).FindStringSubmatch(css)
+	if btn == nil {
+		t.Fatal("no .btn rule")
+	}
+	for _, want := range []string{"font-family: var(--font-head)", "text-transform: uppercase", "min-height: 44px"} {
+		if !strings.Contains(btn[1], want) {
+			t.Errorf(".btn lacks %q", want)
+		}
+	}
+	sm := regexp.MustCompile(`\.btn-sm \{ min-height: 32px;[^}]*\}`).FindString(css)
+	for _, want := range []string{"font-family: var(--font-body)", "text-transform: none", "font-size: 0.8rem"} {
+		if !strings.Contains(sm, want) {
+			t.Errorf(".btn-sm lacks %q", want)
+		}
+	}
+}
+
+func TestLoadMoreTellsThePage(t *testing.T) {
+	// tangotracker wires thumbnail hover on tiles that load-more appends, so
+	// the page has to hear about them, with the new nodes, like ui:sorted.
+	js, _ := ui.JS()
+	for _, want := range []string{"new CustomEvent('ui:loaded'", "detail: {nodes: added"} {
+		if !strings.Contains(string(js), want) {
+			t.Errorf("ui.js lacks %q", want)
+		}
+	}
+}
+
+func TestIconsTheAppsDrewThemselves(t *testing.T) {
+	// videotracker drew these locally and tangotracker lacked download.
+	for _, name := range []string{"download", "shuffle", "refresh", "eye-off", "star", "play", "alert", "select"} {
+		if ui.Icon(name) == "" {
+			t.Errorf("no %q icon", name)
+		}
 	}
 }
 

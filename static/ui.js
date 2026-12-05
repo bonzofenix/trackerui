@@ -15,7 +15,8 @@
 //   textarea[data-ui-enter-send]  Enter submits the form, Shift+Enter is a newline
 //   button[data-ui-busy=TEXT]  disabled with TEXT on submit, so a double tap cannot repeat a slow action
 //   a[data-ui-more=SEL]   fetches its href, appends the new SEL children, loads
-//                           the next one on its own when it scrolls into view
+//                           the next one on its own when it scrolls into view;
+//                           then fires ui:loaded on SEL (detail.nodes = the new children)
 //   [data-ui-deck]             the triage deck: one card at a time, swipe, keys, undo
 //   ul[data-ui-sort=URL]       hold a row (or grab its [data-ui-sort-handle]) and drag it;
 //                           on drop POSTs after=<id of the row above> (or before=<id below>)
@@ -182,8 +183,9 @@
     link.setAttribute('aria-busy', 'true');
     fetchPage(link.href).then(function (doc) {
       var from = doc.querySelector(sel);
+      var added = [];
       if (from) {
-        while (from.firstElementChild) target.appendChild(document.adoptNode(from.firstElementChild));
+        while (from.firstElementChild) added.push(target.appendChild(document.adoptNode(from.firstElementChild)));
       }
       var next = doc.querySelector('a[data-ui-more]');
       if (next) {
@@ -192,6 +194,11 @@
         watch(link);
       } else {
         link.parentNode.removeChild(link);
+      }
+      // The page wires what it needs on the new rows (thumbnail hover, a
+      // counter). Fired after the link is updated, and only when rows came.
+      if (added.length) {
+        target.dispatchEvent(new CustomEvent('ui:loaded', {bubbles: true, detail: {nodes: added, more: !!next}}));
       }
     }).catch(function () {
       link.removeAttribute('aria-busy');

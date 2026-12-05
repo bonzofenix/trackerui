@@ -113,14 +113,130 @@ func TestScriptsAreDeferred(t *testing.T) {
 }
 
 func TestFontAndStylesheetAlwaysLinked(t *testing.T) {
-	// An app that forgets the font link silently falls back to a system stack
-	// and stops looking like the family, so the layout owns both links.
+	// The fonts come with the stylesheet (@font-face in ui.css), so the one
+	// link the layout owns is enough for an app to look like the family.
 	out := render(t, "home", pageData{})
-	if !strings.Contains(out, "fonts.googleapis.com/css2?family=Barlow+Condensed") {
-		t.Error("Barlow font link missing")
-	}
 	if !strings.Contains(out, `href="/static/ui.css?v=`) {
 		t.Error("stylesheet link missing or unversioned")
+	}
+	// Self-hosted: no page asks Google (or any other host) for fonts.
+	for _, host := range []string{"fonts.googleapis.com", "fonts.gstatic.com"} {
+		if strings.Contains(out, host) || strings.Contains(ui.FontLink, host) {
+			t.Errorf("layout still reaches %s", host)
+		}
+	}
+}
+
+// Every font ui.css names has to be served by StaticHandler, at the URL the
+// browser resolves it to (relative to /static/ui.css). A missing file does not
+// fail anything visibly: the page just falls back to a system font.
+func TestStylesheetFontsAreServed(t *testing.T) {
+	css := cssText(t)
+	srv := httptest.NewServer(ui.StaticHandler())
+	defer srv.Close()
+
+	faces := regexp.MustCompile(`(?s)@font-face \{(.*?)\}`).FindAllStringSubmatch(css, -1)
+	want := map[string]bool{
+		"Barlow 400": true, "Barlow 500": true, "Barlow 600": true, "Barlow 700": true,
+		"Barlow Condensed 500": true, "Barlow Condensed 600": true, "Barlow Condensed 700": true,
+	}
+	got := map[string]bool{}
+	for _, f := range faces {
+		fam := regexp.MustCompile(`font-family: "([^"]+)"`).FindStringSubmatch(f[1])
+		weight := regexp.MustCompile(`font-weight: (\d+)`).FindStringSubmatch(f[1])
+		src := regexp.MustCompile(`url\("([^"]+)"\)`).FindStringSubmatch(f[1])
+		if fam == nil || weight == nil || src == nil {
+			t.Errorf("incomplete @font-face: %s", f[1])
+			continue
+		}
+		got[fam[1]+" "+weight[1]] = true
+		if strings.Contains(src[1], "//") {
+			t.Errorf("%s %s is not self-hosted: %s", fam[1], weight[1], src[1])
+			continue
+		}
+		u := "/static/" + src[1]
+		if !strings.HasPrefix(u, ui.FontsPath) {
+			t.Errorf("%s resolves outside FontsPath (%s), which apps mount", u, ui.FontsPath)
+		}
+		res, err := http.Get(srv.URL + u)
+		if err != nil {
+			t.Fatal(err)
+		}
+		body, _ := io.ReadAll(res.Body)
+		res.Body.Close()
+		if res.StatusCode != 200 || !strings.HasPrefix(string(body), "wOF2") {
+			t.Errorf("GET %s = %d, %d bytes; want a woff2 file", u, res.StatusCode, len(body))
+		}
+		if cc := res.Header.Get("Cache-Control"); !strings.Contains(cc, "max-age=31536000") {
+			t.Errorf("GET %s Cache-Control = %q; fonts must be cached", u, cc)
+		}
+	}
+	for k := range want {
+		if !got[k] {
+			t.Errorf("no @font-face for %s", k)
+		}
+	}
+	for k := range got {
+		if !want[k] {
+			t.Errorf("@font-face for %s, a weight the sheet does not use", k)
+		}
+	}
+
+	// The OFL asks that the licence travel with the fonts.
+	res, err := http.Get(srv.URL + ui.FontsPath + "OFL.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(res.Body)
+	res.Body.Close()
+	if !strings.Contains(string(body), "SIL Open Font License") {
+		t.Error("the OFL licence is not shipped next to the fonts")
+	}
+	// The stylesheet itself keeps the asset-versioned URL, not a year-long cache.
+	res, err = http.Get(srv.URL + "/static/ui.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	res.Body.Close()
+	if res.StatusCode != 200 || strings.Contains(res.Header.Get("Cache-Control"), "immutable") {
+		t.Errorf("ui.css: %d, Cache-Control %q", res.StatusCode, res.Header.Get("Cache-Control"))
+	}
+}
+
+// An app puts its own tags in <head> (the iOS home-screen title) with a
+// "head" block, without forking the layout. A page's own block overrides a
+// partial's, like "slot".
+func TestHeadBlockAddsAppTags(t *testing.T) {
+	fsys := fstest.MapFS{
+		"templates/_head.html": &fstest.MapFile{Data: []byte(`{{define "head"}}<meta name="apple-mobile-web-app-title" content="Food">{{end}}`)},
+		"templates/a.html":     &fstest.MapFile{Data: []byte(`{{define "content"}}<h1>A</h1>{{end}}`)},
+		"templates/b.html": &fstest.MapFile{Data: []byte(`{{define "content"}}<h1>B</h1>{{end}}` +
+			`{{define "head"}}<link rel="preload" href="/x.png" as="image">{{end}}`)},
+	}
+	r, err := ui.NewRenderer(fsys, "templates", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var a, b strings.Builder
+	if err := r.Render(&a, "a", pageData{}); err != nil {
+		t.Fatal(err)
+	}
+	head := a.String()[:strings.Index(a.String(), "</head>")]
+	if !strings.Contains(head, `<meta name="apple-mobile-web-app-title" content="Food">`) {
+		t.Error("the head block did not land in <head>")
+	}
+	if strings.Index(head, "apple-mobile-web-app-title") < strings.Index(head, "/static/ui.css") {
+		t.Error("the head block must come after the shared tags so it can override them")
+	}
+	if err := r.Render(&b, "b", pageData{}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), `rel="preload"`) || strings.Contains(b.String(), "apple-mobile-web-app-title") {
+		t.Error("a page's own head block must override the partial's")
+	}
+	// No head block: nothing extra, and the page still renders.
+	if out := render(t, "home", pageData{}); strings.Contains(out, "apple-mobile-web-app-title") {
+		t.Error("head tags rendered without a head block")
 	}
 }
 
@@ -284,6 +400,53 @@ func TestManifestDescribesTheApp(t *testing.T) {
 		if got := icon[key]; got != want {
 			t.Errorf("icons[0].%s = %v, want %q", key, got, want)
 		}
+	}
+}
+
+// Android puts an icon with no maskable variant on a white plate. The 192 and
+// maskable icons are opt-in, so an app without them keeps the one 512 entry.
+func TestManifestOptionalIcons(t *testing.T) {
+	brand := ui.Brand{Prefix: "FOOD", Suffix: "TRACKER", Href: "/"}
+	h := ui.ManifestHandler(brand, "/static/icon-512.png",
+		ui.WithIcon192("/static/icon-192.png"),
+		ui.WithMaskableIcon("/static/icon-maskable-512.png"),
+		ui.WithShortName("Food"))
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, ui.ManifestPath, nil))
+
+	var m map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &m); err != nil {
+		t.Fatalf("manifest is not JSON: %v", err)
+	}
+	if m["short_name"] != "Food" || m["name"] != "FOODTRACKER" {
+		t.Errorf("name %v, short_name %v; want FOODTRACKER, Food", m["name"], m["short_name"])
+	}
+	icons, _ := m["icons"].([]any)
+	want := []map[string]any{
+		{"src": "/static/icon-512.png", "sizes": "512x512", "type": "image/png"},
+		{"src": "/static/icon-192.png", "sizes": "192x192", "type": "image/png"},
+		{"src": "/static/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+	}
+	if len(icons) != len(want) {
+		t.Fatalf("icons = %v, want %d", icons, len(want))
+	}
+	for i, w := range want {
+		got, _ := icons[i].(map[string]any)
+		if len(got) != len(w) {
+			t.Errorf("icons[%d] = %v, want %v", i, got, w)
+		}
+		for k, v := range w {
+			if got[k] != v {
+				t.Errorf("icons[%d].%s = %v, want %v", i, k, got[k], v)
+			}
+		}
+	}
+
+	// Without options: one icon, and no "purpose" key (which would default
+	// to "any" anyway, but an empty string is not a valid purpose).
+	plain := string(ui.Manifest(brand, "/i.png"))
+	if strings.Contains(plain, "purpose") || strings.Count(plain, `"src"`) != 1 {
+		t.Errorf("plain manifest changed: %s", plain)
 	}
 }
 
@@ -465,11 +628,20 @@ func block(t *testing.T, css, head string) string {
 func TestCoarsePointerTargetsAre44px(t *testing.T) {
 	css := cssText(t)
 	coarse := block(t, css, "@media (pointer: coarse)")
-	for _, sel := range []string{".btn-sm", ".btn-del", ".chip", ".topbar nav a"} {
+	for _, sel := range []string{".btn-del", ".chip", ".topbar nav a"} {
 		re := regexp.MustCompile(`(?m)(^|[\s,])` + regexp.QuoteMeta(sel) + `\s*(,[^{]*)?\{[^}]*min-height:\s*44px`)
 		if !re.MatchString(coarse) {
 			t.Errorf("%s has no min-height:44px under (pointer: coarse)", sel)
 		}
+	}
+	// .btn-sm keeps its compact 32px look (phototracker's); an invisible ::after
+	// 7px past its 30px padding box above and below makes the tap area 44px.
+	if !strings.Contains(coarse, ".btn-sm { position: relative; }") ||
+		!strings.Contains(coarse, `.btn-sm::after { content: ""; position: absolute; inset: -7px 0; }`) {
+		t.Error(".btn-sm has no 44px tap area under (pointer: coarse)")
+	}
+	if !strings.Contains(css, ".btn-sm { min-height: 32px;") {
+		t.Error(".btn-sm is no longer 32px; the ::after inset assumes it")
 	}
 	// A tag keeps its small look; an invisible ::after takes its tap area to ~44px.
 	if !strings.Contains(coarse, `a.tag::after, .tag .tag-x::after { content: ""; position: absolute; inset: -13px -4px; }`) {
@@ -479,7 +651,7 @@ func TestCoarsePointerTargetsAre44px(t *testing.T) {
 		t.Error("narrow-screen nav links are not 44px")
 	}
 	// The coarse block must come last so it outranks the base rules.
-	if strings.Index(css, "@media (pointer: coarse)") < strings.LastIndex(css, ".btn-sm {") {
+	if strings.Index(css, "@media (pointer: coarse)") < strings.Index(css, ".btn-sm { min-height") {
 		t.Error("coarse-pointer block precedes .btn-sm base rule and would lose")
 	}
 }

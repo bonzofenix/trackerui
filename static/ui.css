@@ -12,6 +12,39 @@
  * shadow scale here.
  */
 
+/* ---- Fonts --------------------------------------------------------------
+ *
+ * Barlow (body) and Barlow Condensed (headings, buttons), self-hosted: the
+ * woff2 files ship in static/ui-fonts/ and StaticHandler serves them, so no
+ * page asks Google for anything. Only the weights this sheet uses, latin
+ * subset (covers Spanish and English). SIL OFL 1.1: static/ui-fonts/OFL.txt.
+ *
+ * The URLs are relative to this stylesheet, so they follow it under a path
+ * prefix (Layout.Base, WithBase) with nothing to rewrite. StaticHandler caches
+ * the files for a year, so a changed font must get a new file name (the vNN
+ * in it is the upstream font version). */
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 400; font-display: swap;
+  src: url("ui-fonts/barlow-v13-latin-400.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("ui-fonts/barlow-v13-latin-500.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("ui-fonts/barlow-v13-latin-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("ui-fonts/barlow-v13-latin-700.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 500; font-display: swap;
+  src: url("ui-fonts/barlow-condensed-v13-latin-500.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 600; font-display: swap;
+  src: url("ui-fonts/barlow-condensed-v13-latin-600.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Condensed"; font-style: normal; font-weight: 700; font-display: swap;
+  src: url("ui-fonts/barlow-condensed-v13-latin-700.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+
 :root {
   /* Fixed dark. Browser-drawn chrome -- scrollbars, <select> option
    * lists, date pickers, spinners -- follows this, and renders light
@@ -363,26 +396,38 @@ a.tag:hover { color: var(--violet-bright); background: var(--violet-soft); }
   color: #fff;
   border: 1px solid var(--violet-dark);
   border-radius: var(--radius-sm);
-  /* Body font, sentence case: the same voice as .btn-sm and .btn-del, so a
-   * card with a big and a small button does not mix two typefaces. */
-  font-family: var(--font-body);
+  /* phototracker's buttons, the family's since v0.4: condensed and uppercase,
+   * the voice of the headings and badges. .btn-sm and .btn-del stay in the
+   * body face. The fill stays --violet-dark rather than phototracker's
+   * --violet: white on #8b5cf6 is 4.23:1, under AA. */
+  font-family: var(--font-head);
   font-weight: 600;
-  font-size: 0.95rem;
+  font-size: 1rem;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
   cursor: pointer;
-  transition: background 160ms ease, transform 120ms ease, box-shadow 160ms ease;
+  transition: background 160ms ease, transform 120ms ease, box-shadow 160ms ease, opacity 160ms ease;
 }
-.btn:hover { background: var(--violet-darker); border-color: var(--violet-darker);
-  box-shadow: 0 6px 20px rgba(139, 92, 246, 0.35); }
-.btn:active { transform: translateY(1px); }
-/* A disabled button must read as one: same shape, no colour, no hover lift. */
-.btn:disabled, .btn[aria-disabled="true"] { background: var(--surface-3); border-color: var(--surface-3);
-  color: var(--faint); box-shadow: none; transform: none; cursor: not-allowed; }
+/* :where() keeps these at the specificity of .btn:hover, so an app's
+ * .btn-google:hover still wins, while a disabled button gets no hover. */
+.btn:where(:not(:disabled, [aria-disabled="true"])):hover { background: var(--violet-darker);
+  border-color: var(--violet-darker); box-shadow: 0 6px 20px rgba(139, 92, 246, 0.35); }
+.btn:where(:not(:disabled, [aria-disabled="true"])):active { transform: translateY(1px); }
+/* A disabled button keeps its colour (phototracker's Like stays violet while
+ * nothing is selected) but must not look pressable ("Imprimir" while the
+ * printer is busy): dimmed, flat, no hover, a not-allowed cursor. */
+.btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; box-shadow: none; transform: none;
+  cursor: not-allowed; }
 
 .btn-ghost { background: transparent; color: var(--violet-bright);
   border-color: var(--border); box-shadow: none; }
 .btn-ghost:hover { background: var(--surface-2); border-color: var(--border); box-shadow: none; }
 
-.btn-sm { min-height: 32px; padding: var(--s1) var(--s3); font-size: 0.85rem; }
+/* Small buttons are compact on every screen, in the body face, sentence case.
+ * On a touch screen an invisible ::after takes the tap area to 44px (see the
+ * coarse-pointer block) so the look does not change. */
+.btn-sm { min-height: 32px; padding: var(--s1) var(--s3); font-family: var(--font-body);
+  font-size: 0.8rem; letter-spacing: normal; text-transform: none; }
 
 .btn-del { background: transparent; border: 1px solid var(--border);
   color: var(--muted); border-radius: var(--radius-sm); min-height: 36px;
@@ -758,7 +803,11 @@ input.ui-inline-edit:focus-visible, textarea.ui-inline-edit:focus-visible, selec
 
 /* Touch targets: 44px on coarse pointers only, so desktop density is kept. */
 @media (pointer: coarse) {
-  .btn-sm, .btn-del { min-height: 44px; min-width: 44px; }
+  .btn-del { min-height: 44px; min-width: 44px; }
+  /* .btn-sm stays 32px tall; its tap area grows to 44px (7px past the 30px
+   * padding box, above and below). */
+  .btn-sm { position: relative; }
+  .btn-sm::after { content: ""; position: absolute; inset: -7px 0; }
   .btn-icon, .topbar-back { width: 44px; height: 44px; }
   /* A tag keeps its small label look; only its tap area grows. (It used to grow
    * into a 44px box, so a row of tag links read as big grey buttons.) Filters
