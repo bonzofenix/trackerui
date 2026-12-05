@@ -20,6 +20,10 @@
 {{with .Layout.Width}}<style>:root{--container:{{.}}}</style>{{end}}
 <script src="{{$.Layout.Base}}{{script}}" defer></script>
 {{range .Layout.Scripts}}<script src="{{.}}" defer></script>{{end}}
+{{/* The app's own <head> tags (apple-mobile-web-app-title, extra icon
+     links, a preload), from a {{define "head"}} in a page or a _*.html
+     partial. Last, so a tag here can override one above. */}}
+{{block "head" .}}{{end}}
 </head>
 <body>
 {{/* First tab stop on every page. The top bar holds the brand, the nav,

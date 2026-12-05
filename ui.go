@@ -28,18 +28,30 @@ import (
 	"embed"
 	"encoding/json"
 	"net/http"
+	"strings"
 	"time"
 )
 
-//go:embed static/ui.css static/ui.js
+//go:embed static/ui.css static/ui.js static/ui-fonts
 var staticFS embed.FS
 
-// FontLink is the Google Fonts stylesheet the design depends on. Both existing
-// apps load this exact triplet; it is here so a new app cannot forget it and
-// silently fall back to a system stack.
-const FontLink = `<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Barlow:wght@400;500;600;700&display=swap">`
+// FontLink used to be the Google Fonts <link> triplet. The fonts are
+// self-hosted now: static/ui.css declares them with @font-face and
+// StaticHandler serves the files at FontsPath, so no page asks Google for
+// anything and FontLink is empty. It stays exported (and the layout still
+// calls the fontLink template func) so apps that reference it keep compiling,
+// and an app that overrides fontLink to put its own tags in <head> keeps
+// working; the "head" block is the way to do that now.
+const FontLink = ""
+
+// FontsPath is where ui.css finds its font files (relative to itself, so a
+// path prefix carries over). An app that mounts StaticHandler on all of
+// /static/ gets them already; one that mounts ui.css and ui.js on their exact
+// paths must mount this one too, or every page silently falls back to a
+// system font:
+//
+//	mux.Handle("GET "+ui.FontsPath, ui.StaticHandler())
+const FontsPath = "/static/ui-fonts/"
 
 // NavItem is one link in the top bar.
 type NavItem struct {
@@ -105,9 +117,10 @@ const ThemeColor = "#0b0b12"
 const ManifestPath = "/manifest.webmanifest"
 
 type manifestIcon struct {
-	Src   string `json:"src"`
-	Sizes string `json:"sizes"`
-	Type  string `json:"type"`
+	Src     string `json:"src"`
+	Sizes   string `json:"sizes"`
+	Type    string `json:"type"`
+	Purpose string `json:"purpose,omitempty"`
 }
 
 type manifest struct {
@@ -120,20 +133,51 @@ type manifest struct {
 	Icons           []manifestIcon `json:"icons"`
 }
 
+// A ManifestOption adds to the manifest Manifest and ManifestHandler build.
+// Every one is optional: an app that passes none gets the one 512 icon.
+type ManifestOption func(*manifest)
+
+// WithIcon192 lists a 192x192 PNG next to the 512 one. Android uses it for
+// the launcher and the install prompt, where a 512 would be scaled down.
+func WithIcon192(src string) ManifestOption {
+	return func(m *manifest) {
+		m.Icons = append(m.Icons, manifestIcon{Src: src, Sizes: "192x192", Type: "image/png"})
+	}
+}
+
+// WithMaskableIcon lists a 512x512 PNG with purpose "maskable": full bleed,
+// opaque to the edges, the glyph inside the central 80% safe zone. Android
+// crops it to the launcher's shape; without one it shrinks the plain icon onto
+// a white plate.
+func WithMaskableIcon(src string) ManifestOption {
+	return func(m *manifest) {
+		m.Icons = append(m.Icons, manifestIcon{Src: src, Sizes: "512x512", Type: "image/png", Purpose: "maskable"})
+	}
+}
+
+// WithShortName sets the home-screen label Android shows under the icon
+// ("Food"), where the full wordmark would be cut off. The name stays the
+// wordmark. For iOS, put an apple-mobile-web-app-title meta in the "head"
+// block.
+func WithShortName(name string) ManifestOption {
+	return func(m *manifest) { m.ShortName = name }
+}
+
 // Manifest returns the web app manifest for an app: its wordmark as the
-// name, the dark theme as its colours, and icon as its only icon. Pass the
-// same root-relative URL as Layout.Icon: a relative one would resolve against
-// the manifest's URL here but against the page's in the layout.
+// name, the dark theme as its colours, and icon (a 512x512 PNG) as its icon,
+// plus whatever opts add. Pass the same root-relative URLs as Layout.Icon: a
+// relative one would resolve against the manifest's URL here but against the
+// page's in the layout.
 //
 // The manifest is per app, not per page, so it is served from one URL rather
 // than embedded in the layout.
-func Manifest(brand Brand, icon string) []byte {
+func Manifest(brand Brand, icon string, opts ...ManifestOption) []byte {
 	name := brand.Prefix + brand.Suffix
 	start := brand.Href
 	if start == "" {
 		start = "/"
 	}
-	b, err := json.Marshal(manifest{
+	m := manifest{
 		Name:            name,
 		ShortName:       name,
 		StartURL:        start,
@@ -141,7 +185,11 @@ func Manifest(brand Brand, icon string) []byte {
 		BackgroundColor: ThemeColor,
 		ThemeColor:      ThemeColor,
 		Icons:           []manifestIcon{{Src: icon, Sizes: "512x512", Type: "image/png"}},
-	})
+	}
+	for _, o := range opts {
+		o(&m)
+	}
+	b, err := json.Marshal(m)
 	if err != nil {
 		// Every field is a string, so Marshal cannot fail.
 		panic(err)
@@ -149,25 +197,36 @@ func Manifest(brand Brand, icon string) []byte {
 	return b
 }
 
-// ManifestHandler serves Manifest(brand, icon). Mount it at ManifestPath on
-// the public mux, outside any sign-in gate: browsers fetch the manifest
-// without cookies, so behind a login it fails and install breaks silently.
-func ManifestHandler(brand Brand, icon string) http.Handler {
-	body := Manifest(brand, icon)
+// ManifestHandler serves Manifest(brand, icon, opts...). Mount it at
+// ManifestPath on the public mux, outside any sign-in gate: browsers fetch the
+// manifest without cookies, so behind a login it fails and install breaks
+// silently.
+func ManifestHandler(brand Brand, icon string, opts ...ManifestOption) http.Handler {
+	body := Manifest(brand, icon, opts...)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/manifest+json")
 		w.Write(body)
 	})
 }
 
-// StaticHandler serves the shared stylesheet at /static/ui.css and the shared
-// script at /static/ui.js.
+// StaticHandler serves the shared stylesheet at /static/ui.css, the shared
+// script at /static/ui.js and the fonts under FontsPath.
 //
-// The CSS is embedded rather than read from disk so a binary is
+// The files are embedded rather than read from disk so a binary is
 // self-contained; gymtracker learned this the hard way when a missing asset
 // silently broke the page.
+//
+// The fonts go out cacheable for a year: their URLs carry no ?v= (ui.css
+// names them), so without it a browser would ask again on every page. A
+// changed font gets a new file name instead.
 func StaticHandler() http.Handler {
-	return http.StripPrefix("/", http.FileServer(http.FS(staticFS)))
+	files := http.FileServer(http.FS(staticFS))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasPrefix(r.URL.Path, FontsPath) && strings.HasSuffix(r.URL.Path, ".woff2") {
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		}
+		files.ServeHTTP(w, r)
+	})
 }
 
 // CSS returns the raw stylesheet, for apps that would rather inline it into

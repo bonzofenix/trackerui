@@ -25,9 +25,10 @@ type Renderer struct {
 // NewRenderer parses every *.html under dir in fsys as a page, combining each
 // with the shared layout.
 //
-// Page templates must define "content" and may define "slot" to fill the
-// top-bar's right-hand area. Funcs are merged over the built-ins, so an app
-// can override a helper it needs to behave differently.
+// Page templates must define "content", may define "slot" to fill the
+// top-bar's right-hand area, and may define "head" to add tags at the end of
+// <head>. Funcs are merged over the built-ins, so an app can override a helper
+// it needs to behave differently.
 func NewRenderer(fsys fs.FS, dir string, funcs template.FuncMap) (*Renderer, error) {
 	entries, err := fs.ReadDir(fsys, dir)
 	if err != nil {

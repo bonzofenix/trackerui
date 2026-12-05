@@ -1,0 +1,20 @@
+{{define "content"}}
+<div class="ui-head"><h1>Kit</h1><span class="ui-count">{{len .Icons}}</span></div>
+<p>Barlow over Barlow Condensed. Ñandú, café, 1 234,50 €.</p>
+<h2>Botones</h2>
+<div class="ui-form-actions">
+  <button class="btn" type="button">Guardar</button>
+  <button class="btn" type="button" disabled>Imprimir</button>
+  <button class="btn btn-ghost" type="button">Cancelar</button>
+</div>
+<p class="ui-form-actions">
+  <button class="btn btn-sm" type="button">{{icon "plus"}}Nueva</button>
+  <button class="btn btn-sm" type="button" disabled>Like</button>
+  <button class="btn btn-sm btn-ghost" type="button">Archivar</button>
+  <button class="btn-del" type="button">Borrar</button>
+</p>
+<h2>Iconos</h2>
+<ul class="ui-tags">
+  {{range .Icons}}<li><span class="btn-icon" title="{{.}}">{{icon .}}</span><span class="small muted">{{.}}</span></li>{{end}}
+</ul>
+{{end}}
