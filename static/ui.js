@@ -59,6 +59,19 @@
     return !!l && /^es/i.test(l.getAttribute('lang') || '');
   }
 
+  // W is a word this script says itself, in the page's language: English unless
+  // <html lang> (Layout.Lang) says Spanish. el picks the nearest [lang].
+  var WORDS = {
+    undo: ['Undo', 'Deshacer'], close: ['Close', 'Cerrar'],
+    loadMore: ['Could not load more · ', 'No se pudo cargar más · '], retry: ['retry', 'reintentar'],
+    loadFail: ['Could not load', 'No se pudo cargar'],
+    deckFail: ['Could not save. Try again.', 'No se pudo guardar. Probá de nuevo.'],
+    undoFail: ['Could not undo', 'No se pudo deshacer'], noUndo: ['This cannot be undone', 'Esta acción no se puede deshacer'],
+    moveFail: ['Could not move', 'No se pudo mover'], saveFail: ['Could not save', 'No se pudo guardar'],
+    sure: ['Are you sure?', '¿Seguro?'], copied: ['Copied', 'Copiado'], selected: ['Selected: copy it', 'Seleccionado: copialo'], copyFail: ['Could not copy', 'No se pudo copiar']
+  };
+  function W(key, el) { return WORDS[key][es(el) ? 1 : 0]; }
+
   function modalOpen() {
     return !!document.querySelector('dialog[open]');
   }
@@ -89,7 +102,7 @@
     if (opts.undo) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.textContent = opts.undoLabel || 'Deshacer';
+      b.textContent = opts.undoLabel || W('undo');
       b.addEventListener('click', function () { close(); opts.undo(); });
       el.appendChild(b);
     }
@@ -309,11 +322,10 @@
       if (!src) return;
       text = ('value' in src && /^(INPUT|TEXTAREA)$/.test(src.tagName) ? src.value : src.textContent).trim();
     }
-    var sp = es(btn);
     writeClipboard(text).then(function () {
-      settle(btn, sp ? 'Copiado' : 'Copied');
+      settle(btn, W('copied', btn));
     }, function () {
-      settle(btn, selectText(src) ? (sp ? 'Seleccionado: copialo' : 'Selected: copy it') : (sp ? 'No se pudo copiar' : 'Could not copy'));
+      settle(btn, selectText(src) ? W('selected', btn) : W('copyFail', btn));
     });
   });
 
@@ -366,7 +378,7 @@
       link.removeAttribute('aria-busy');
       if (link.uiIdle === undefined) link.uiIdle = link.innerHTML;
       link.setAttribute('data-ui-error', '');
-      link.innerHTML = '<span>No se pudo cargar más · </span><span class="ui-more-retry">reintentar</span>';
+      link.innerHTML = '<span>' + W('loadMore', link) + '</span><span class="ui-more-retry">' + W('retry', link) + '</span>';
       target.dispatchEvent(new CustomEvent('ui:loaderror', {bubbles: true,
         detail: {status: err && err.status !== undefined ? err.status : 0, link: link}}));
     });
@@ -481,7 +493,7 @@
       if (r.ok) return r;
       return r.json().catch(function () { return null; }).then(function (j) {
         var ask = r.status === 409 && j && (typeof j.confirm === 'string' ? j.confirm :
-          j.needs_confirm ? (j.message || j.error || (j.errors && j.errors[0]) || '¿Seguro?') : null);
+          j.needs_confirm ? (j.message || j.error || (j.errors && j.errors[0]) || W('sure')) : null);
         var err;
         if (!ask) {
           err = new Error((j && ((j.errors && j.errors[0]) || j.error)) || '');
@@ -679,7 +691,7 @@
           panel = document.createElement('aside');
           panel.className = 'ui-deck-info';
           panel.setAttribute('data-ui-deck-info-panel', '');
-          panel.innerHTML = '<button type="button" class="btn-icon ui-deck-info-close" data-ui-deck-info-close aria-label="Cerrar">' +
+          panel.innerHTML = '<button type="button" class="btn-icon ui-deck-info-close" data-ui-deck-info-close aria-label="' + W('close', root) + '">' +
             X_ICON + '</button><div class="ui-deck-info-body" data-ui-deck-info-body></div>';
           stage.appendChild(panel);
         }
@@ -726,7 +738,7 @@
         infoCache[id] = html;
         if (infoFor === card) { panelBody.removeAttribute('aria-busy'); panelBody.innerHTML = html; }
       }).catch(function () {
-        if (infoFor === card) { panelBody.removeAttribute('aria-busy'); panelBody.textContent = 'No se pudo cargar'; }
+        if (infoFor === card) { panelBody.removeAttribute('aria-busy'); panelBody.textContent = W('loadFail', root); }
       });
     }
 
@@ -800,7 +812,7 @@
           draw();
         }
         // A cancelled confirm is not an error: the card is simply back.
-        if (!err.cancelled) toast(err.message || 'No se pudo guardar. Probá de nuevo.', {error: true});
+        if (!err.cancelled) toast(err.message || W('deckFail', root), {error: true});
         return false;
       });
     }
@@ -833,7 +845,7 @@
         draw();
         return;
       }
-      if (!entry.undo) { history.push(entry); toast('Esta acción no se puede deshacer'); return; }
+      if (!entry.undo) { history.push(entry); toast(W('noUndo', root)); return; }
       entry.undone = true;
       putBack(entry.el, true);
       bump(1);
@@ -842,7 +854,7 @@
         if (!saved) return;   // the action never happened: nothing to undo
         return post(entry.undo);
       }).catch(function () {
-        toast('No se pudo deshacer', {error: true});
+        toast(W('undoFail', root), {error: true});
       });
     }
 
@@ -1076,7 +1088,7 @@
         return errorText(r).then(function (t) { throw new Error(t); });
       }).catch(function (err) {
         putBack();
-        toast(err.message || 'No se pudo mover', {error: true});
+        toast(err.message || W('moveFail', list), {error: true});
       });
     }
 
@@ -1129,7 +1141,7 @@
   // ui:posted / ui:postfailed fire on the form (detail: data, status, message).
   // trackerui.refresh(SEL) does the swap on its own and returns a promise.
 
-  function failText(el) { return es(el) ? 'No se pudo guardar' : 'Could not save'; }
+  function failText(el) { return W('saveFail', el); }
 
   function nodesOf(sel, root) {
     var out = [];

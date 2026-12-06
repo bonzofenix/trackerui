@@ -133,6 +133,9 @@ func layout(r *http.Request, title, cur, back string) ui.Layout {
 		Nav: nav(r, cur), Back: back, Search: &ui.Search{Action: "/", Placeholder: "Buscar cosas…"}, Lang: "es",
 		Account: &ui.Account{Email: "alan@example.com", Logout: "/logout",
 			Links: []ui.NavItem{{Label: "Acceso y tokens", Href: "/tokens", Current: cur == "/tokens"}}}}
+	if r.URL.Query().Get("lang") == "en" { // the script's own words follow <html lang>
+		l.Lang = "en"
+	}
 	if m := navMode(r); m != "" {
 		l.NavMode = m
 		if r.URL.Query().Get("short") != "" || m == "wrap" {

@@ -316,3 +316,80 @@ func TestScriptHasNoDuplicateFunctions(t *testing.T) {
 		}
 	}
 }
+
+func TestAccountMenuHonoursBaseAndHidesAnEmptyHead(t *testing.T) {
+	acct := &ui.Account{Logout: "/logout", Links: []ui.NavItem{{Label: "Tokens", Href: "/tokens"}, {Label: "Docs", Href: "https://example.com/d"}, {Label: "Done", Href: "/3d/x"}}}
+	out := renderAuth(t, "tokens", authPage{Layout: ui.Layout{Base: "/3d", Account: acct}})
+	for _, want := range []string{`<a href="/3d/tokens">Tokens</a>`, `<a href="https://example.com/d">Docs</a>`, `<a href="/3d/x">Done</a>`, `<form method="post" action="/3d/logout">`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("account menu lacks %s", want)
+		}
+	}
+	if strings.Contains(out, "ui-menu-head") {
+		t.Error("no Email: no empty header")
+	}
+	root := renderAuth(t, "tokens", authPage{Layout: ui.Layout{Account: acct}})
+	if !strings.Contains(root, `action="/logout"`) {
+		t.Error("without Base the URLs are as written")
+	}
+}
+
+func TestSlotBlockReplacesTheMenuUnlessItIncludesIt(t *testing.T) {
+	// The documented trap: "own" defines a slot without the menu.
+	out := renderAuth(t, "own", authPage{Layout: ui.Layout{Account: &ui.Account{Logout: "/logout"}}})
+	if !strings.Contains(out, "counter") || !strings.Contains(out, `class="ui-menu ui-account"`) {
+		t.Errorf("a slot that includes ui-account keeps the menu: %s", out)
+	}
+}
+
+func TestSignOutPartial(t *testing.T) {
+	fsys := fstest.MapFS{"templates/p.html": &fstest.MapFile{Data: []byte(`{{define "content"}}{{template "ui-signout" .SO}}{{end}}`)}}
+	r, err := ui.NewRenderer(fsys, "templates", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		so   ui.SignOut
+		want string
+	}{
+		{ui.SignOut{Action: "/logout"}, `<form class="ui-signout" method="post" action="/logout"><button type="submit" class="btn btn-ghost btn-sm"><svg class="ui-icon"`},
+		{ui.SignOut{Action: "/logout", Base: "/3d", Lang: "es"}, `action="/3d/logout">`},
+		{ui.SignOut{Action: "/out", Label: "Bye"}, `</svg>Bye</button>`},
+	} {
+		var sb strings.Builder
+		if err := r.Render(&sb, "p", struct {
+			Layout ui.Layout
+			SO     ui.SignOut
+		}{SO: c.so}); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(sb.String(), c.want) {
+			t.Errorf("sign-out lacks %s: %s", c.want, sb.String())
+		}
+	}
+	es, en := ui.SignOut{Lang: "es"}, ui.SignOut{}
+	if es.Text() != "Salir" || en.Text() != "Sign out" {
+		t.Error("sign-out words")
+	}
+}
+
+func TestScriptSaysItsOwnWordsInEnglishByDefault(t *testing.T) {
+	j := js(t)
+	for _, want := range []string{`undo: ['Undo', 'Deshacer']`, `close: ['Close', 'Cerrar']`, `function W(key, el) { return WORDS[key][es(el) ? 1 : 0]; }`} {
+		if !strings.Contains(j, want) {
+			t.Errorf("ui.js lacks %s", want)
+		}
+	}
+	// No Spanish outside the WORDS table and comments.
+	table := j[strings.Index(j, "var WORDS = {"):]
+	table = table[:strings.Index(table, "};")]
+	rest := strings.Replace(j, table, "", 1)
+	for _, line := range strings.Split(rest, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "//") {
+			continue
+		}
+		if regexp.MustCompile(`'[^']*(Deshacer|Cerrar|No se pudo|Probá|¿|Copiado)[^']*'`).MatchString(line) {
+			t.Errorf("a Spanish default in ui.js: %s", strings.TrimSpace(line))
+		}
+	}
+}

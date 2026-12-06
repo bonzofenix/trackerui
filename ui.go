@@ -134,6 +134,19 @@ type Layout struct {
 	Lang string
 }
 
+// Rooted puts Layout.Base before a root-relative URL ("/logout" becomes
+// "/3d/logout"), unless it already has it. The account menu's links and sign-out
+// go through it, so an app that sets Layout.Base writes them without the prefix
+// like the rest of Account. Anything else (an absolute URL, "#", "") is as it was.
+// An app served through WithBase needs none of this and leaves Layout.Base empty.
+func (l Layout) Rooted(p string) string {
+	b := strings.TrimRight(l.Base, "/")
+	if b == "" || !strings.HasPrefix(p, "/") || strings.HasPrefix(p, "//") || p == b || strings.HasPrefix(p, b+"/") {
+		return p
+	}
+	return b + p
+}
+
 // NavIcons reports whether any nav item is drawn as an icon.
 func (l Layout) NavIcons() bool {
 	for _, n := range l.Nav {

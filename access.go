@@ -10,8 +10,13 @@ import (
 // the right of the top bar (Layout.Account). Seven apps carried their own
 // _menu.html with the same details.ui-menu skeleton; this is that skeleton.
 //
-// A page or partial that defines a non-empty "slot" still replaces the menu;
-// it can put it back inside its own slot with {{template "ui-account" .Layout}}.
+// WATCH OUT: a page or partial that defines a non-empty "slot" block REPLACES the
+// menu (and the layout does not know it did): 3d-models lost its account menu
+// that way. A page that needs its own slot content puts the menu back inside it
+// with {{template "ui-account" .Layout}}.
+//
+// Logout and the Links' Href are root-relative like the rest of the app's URLs;
+// when Layout.Base is set the menu prefixes them with it (Layout.Rooted).
 type Account struct {
 	// Email (or a name) heads the open menu and is the summary's tooltip.
 	Email string
@@ -234,4 +239,31 @@ func ShortDate(lang string, t time.Time) string {
 		return fmt.Sprintf("%d %s %d", t.Day(), monthsES[t.Month()-1], t.Year())
 	}
 	return t.Format("2 Jan 2006")
+}
+
+// SignOut is a sign-out button for a page that does not use the trackerui
+// layout (a full-screen player, a kiosk) but loads ui.css: a POST form, so a
+// link prefetch or a stray GET never signs anyone out.
+//
+//	{{template "ui-signout" .SignOut}}
+//
+// It is what Account.Logout renders in the menu, on its own.
+type SignOut struct {
+	Action string // the POST target: "/logout"
+	// Base is the path prefix the app is served under (Layout.Base), put before
+	// a root-relative Action. Leave it empty behind WithBase, which does it.
+	Base  string
+	Lang  string // "es" or "en" (default): the button's word
+	Label string // overrides it
+}
+
+// URL is Action with Base before it.
+func (s SignOut) URL() string { return Layout{Base: s.Base}.Rooted(s.Action) }
+
+// Text is the button's word.
+func (s SignOut) Text() string {
+	if s.Label != "" {
+		return s.Label
+	}
+	return Text(s.Lang, "logout")
 }

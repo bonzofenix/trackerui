@@ -594,6 +594,16 @@ for (const [label, setup] of [['390', phone], ['1280', desk]]) {
 }
 await desk();
 
+// -- the script's own words follow <html lang>: English by default, Spanish for es
+await desk();
+for (const [url, undo, lang] of [['/kit?lang=en', 'Undo', 'en'], ['/kit', 'Deshacer', 'es']]) {
+  await nav('http://127.0.0.1:8199' + url);
+  check(`lang ${lang}: a toast's undo button is ${undo}`, await ev(`(()=>{trackerui.toast('x',{undo:()=>{}});return [document.documentElement.lang, document.querySelector('.ui-toast button').textContent]})()`), [lang, undo]);
+}
+await nav('http://127.0.0.1:8199/kit?lang=en');
+await ev(`document.documentElement.removeAttribute('lang');document.querySelectorAll('.ui-toast').forEach(t=>t.remove());trackerui.toast('x',{undo:()=>{}})`);
+check('no lang at all: English', await ev(`document.querySelector('.ui-toast button').textContent`), 'Undo');
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);

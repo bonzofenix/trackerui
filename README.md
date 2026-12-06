@@ -357,9 +357,26 @@ l.Account = &ui.Account{Email: user.Email, Logout: "/logout",
 ☰ in the bar (`aria-label` "Menú" / "Menu", or `Account.Label`); open, the
 address is its first line (`.ui-menu-head`), then the links, then a sign-out
 form posting to `Logout` (left out when empty; `LogoutLabel` renames it). Leave
-`Account` nil on the sign-in page. A page or partial that defines a non-empty
-`slot` still replaces it, and can put it back inside: `{{template "ui-account"
-.Layout}}` (tangotracker's slot with counters).
+`Account` nil on the sign-in page. With no `Email` the open menu has no first
+line (nothing empty is drawn).
+
+> **A page or partial that defines a non-empty `slot` block replaces the account
+> menu, silently.** 3d-models lost its menu that way. If the slot has content of
+> its own, put the menu back inside it: `{{define "slot"}}<div class="slot">counters
+> {{template "ui-account" .Layout}}</div>{{end}}` (tangotracker's slot with
+> counters does). Check every `{{define "slot"}}` in the app when moving to `Layout.Account`.
+
+`Logout` and the `Links`' `Href` are written like the rest of the app's URLs; when
+`Layout.Base` is set (and `WithBase` is not used) the menu puts it before the
+root-relative ones (`"/logout"` is `"/3d/logout"`; one that already has it, or
+an absolute URL, is left alone).
+
+#### A sign-out button on its own (v0.7)
+
+A page without the layout (a full-screen player, a kiosk) that still links
+`ui.css` gets the same sign-out from `{{template "ui-signout" .SignOut}}`, fed a
+`ui.SignOut{Action: "/logout", Base: layout.Base, Lang: "es"}`: a POST form, so a
+prefetch or a crawler never signs anyone out. `Label` renames it.
 
 ### Sign-in (v0.6)
 
@@ -691,6 +708,10 @@ Or leave the app's URLs root-relative and wrap its handler:
 manifest, `Location` redirects and cookie `Path`s. The app's own scripts take the
 prefix from `document.currentScript.src`. booktracker works this way.
 
+`WithBase` rewrites cookie `Path`s too (`Path=/` becomes `Path=/books`). A test that
+mints a session cookie itself (an e2e that skips the sign-in) must set that path:
+a cookie with `Path=/` is never sent to `/books/...`, and the test fails as signed out.
+
 ## What the layout reserves
 
 Two names are load-bearing, and a page that reuses either breaks something
@@ -972,6 +993,20 @@ file:line refs are against the snapshots of 5 Dec; per app, all of it deletion:
   `data-ui-refresh`; `app.css:4-6` (the two-line clamp) becomes `.ui-clamp-2` on `.ui-item-title`;
   a row that opens in place is now `data-ui-expand`.
 - **gigs**: nothing for v0.7.
+- **Everywhere** (from the sign-out audit, all additive):
+  - `ui.js` no longer says Spanish by default: the toast's "Deshacer", the deck info's
+    "Cerrar" and its other messages are English unless `Layout.Lang` is `"es"`. An app that
+    relied on the Spanish default must set `Layout.Lang: "es"` (plants, gigs, 3d-models, loops
+    already should have since v0.6). An app that passes `undoLabel` is unaffected.
+  - **Check every `{{define "slot"}}`**: a page that defines one replaces `Layout.Account`
+    (3d-models lost its menu). Add `{{template "ui-account" .Layout}}` inside it.
+  - `Layout.Base` now prefixes `Account.Logout` and `Account.Links`; an app that worked around
+    it by writing the prefix into them is fine (a URL that already has it is not doubled).
+    An app behind `WithBase` leaves `Layout.Base` empty, as before.
+  - `Account.Email` empty: the menu has no first line; nothing to do.
+  - A page without the layout (3d-models' player, a kiosk) signs out with
+    `{{template "ui-signout" .SignOut}}` (`ui.SignOut{Action, Base, Lang}`), not a hand-made form.
+  - An e2e test that mints a cookie for an app behind `WithBase` sets `Path` to the base.
 
 Not in v0.7 (still in the apps): tag input (tango `tags.js`, video `app.js:535-640`), edit in
 place (tango `inline-edit.js`, `vocab.js`), select mode and its bar (video, photo), the upload
@@ -1020,6 +1055,10 @@ version built from a main that lost a rule ships that loss to production, where
 it looks like the app's own regression. Bump from a main you have checked.
 
 ## JavaScript
+
+The words `ui.js` says itself (the toast's "Undo", the deck info panel's "Close",
+"Could not load more · retry", "Copied") are English, and Spanish when `<html lang>`
+(`Layout.Lang`) is `es`. An app never needs to translate them.
 
 `static/ui.js` is trackerui's own: no dependencies, plain ES5, inert on a page
 that uses none of its `data-*` hooks. The layout loads it on every page,
