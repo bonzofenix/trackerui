@@ -1,0 +1,105 @@
+name: CI
+
+# Standard CI for the bonzofenix Go repos, in the apps' shape. trackerui is a
+# library with no app to start, so the browser job drives cmd/demo with
+# cmd/demo/check.mjs instead of make verify. No auto-merge here: a shared
+# library is merged by hand once this is green.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: build
+        run: go build ./...
+      # -v so the skip check below can see SKIP lines; pipefail so a failing
+      # go test is not hidden by tee.
+      - name: test
+        run: |
+          set -o pipefail
+          go test -v ./... 2>&1 | tee test-output.txt
+      # A skipped test gates nothing. The suite is meant to be skip-free.
+      - name: no skipped tests
+        run: |
+          skipped=$(grep -E '^\s*--- SKIP' test-output.txt || true)
+          if [ -n "$skipped" ]; then
+            echo "tests skipped:"
+            echo "$skipped"
+            exit 1
+          fi
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go vet ./...
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "not gofmt'd:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+  # ui.js and ui.css in a real browser: the demo serves every pattern on fake
+  # data and check.mjs drives it over the DevTools protocol at 390 and 1280px.
+  browser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      # check.mjs uses Node's built-in WebSocket (Node 22+), no packages.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      # Ubuntu 24 runners block the unprivileged user namespaces Chrome's sandbox
+      # needs ("No usable sandbox"). Lifting the restriction is the standard fix.
+      - name: allow the Chrome sandbox
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: demo + headless Chrome + check.mjs
+        # /usr/bin/chromium on the runner is a snap stub that never opens its
+        # websocket; the preinstalled Google Chrome is the real browser.
+        run: |
+          go build -o "$RUNNER_TEMP/demo" ./cmd/demo
+          "$RUNNER_TEMP/demo" -addr 127.0.0.1:8199 > "$RUNNER_TEMP/demo.log" 2>&1 &
+          # A runner has no mouse, so (hover: hover) is false and the media
+          # card's hover preview never fires; tell Chrome it has a fine pointer
+          # that hovers, as a desktop does (the phone checks emulate touch).
+          /usr/bin/google-chrome --headless=new --remote-debugging-port=9333 \
+            --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 \
+            --user-data-dir="$RUNNER_TEMP/chrome" --no-first-run about:blank > "$RUNNER_TEMP/chrome.log" 2>&1 &
+          ws=""
+          for _ in $(seq 1 60); do
+            curl -sf 127.0.0.1:8199/kit >/dev/null 2>&1 &&
+              ws=$(curl -sf 127.0.0.1:9333/json/list 2>/dev/null | jq -r '.[] | select(.type=="page") | .webSocketDebuggerUrl' | head -1)
+            [ -n "$ws" ] && break
+            sleep 0.5
+          done
+          if [ -z "$ws" ]; then
+            echo "demo or Chrome did not come up"; cat "$RUNNER_TEMP/demo.log" "$RUNNER_TEMP/chrome.log"; exit 1
+          fi
+          node cmd/demo/check.mjs "$ws"

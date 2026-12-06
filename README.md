@@ -117,7 +117,8 @@ not-allowed cursor: a selection-gated Like still reads as violet, a busy
 The shapes every app is built from. `go run ./cmd/demo` serves all of them on
 fake data at http://127.0.0.1:8099 — that page is the reference, for authors and
 for UX reviews. `cmd/demo/check.mjs` drives it in headless Chrome and checks
-every `ui.js` behaviour; run it after touching the script. The rules behind them: cut what is not used, no hint or
+every `ui.js` behaviour; run it after touching the script (CI runs it on every
+PR, with `go test`, `go vet` and `gofmt`). The rules behind them: cut what is not used, no hint or
 instruction text, each thing shown once, actions inline as icons, edit in place,
 infer state instead of asking, undo instead of confirm, never numbered pages.
 
@@ -679,6 +680,50 @@ foodtracker's habit list, tangotracker's facets on a phone.
   Cancel puts the card back with no error. Any other failure toasts the server's
   `errors[0]` / `error`, else the generic line.
 
+### Deck: clips and captions (v0.8)
+
+A card's media can be a `<video>` as well as an `<img>`: straight in the card,
+`muted loop playsinline preload="none"`, framed on black like a picture
+(`object-fit: contain`, no pointer events, so a drag on it is the swipe). `ui.js`
+plays the card on top only (not under `prefers-reduced-motion`), sets
+`preload="auto"` on it and the one behind so the next clip is ready, and pauses
+every other one, a card flying off included. Nothing to wire up.
+
+A `.ui-deck-caption` after the media sits under it, and the media takes the room
+the caption leaves (the card does not scroll): `.ui-deck-title` (clamp it with
+`.ui-clamp-2`), `.ui-deck-sub` (a muted line), `.ui-deck-tags` (a row of `.chip`s,
+shown, not tapped). Without a caption a picture still fills the card, as before.
+
+An undoable action can answer with what undoing it takes. `{"undo": false}` says
+it changed nothing (the heart on a clip that already was a favourite), so Undo
+puts the card back and posts nothing; `{"undo": "/url"}` posts there instead of
+the button's `data-ui-undo`. Any other answer (204, HTML, JSON without `undo`)
+keeps the button's undo. An undo pressed before the answer arrived waits for it.
+
+```html
+<article class="ui-deck-card" data-ui-deck-card data-ui-id="{{.ID}}">
+  <video src="/media/{{.ID}}" muted loop playsinline preload="none" draggable="false" aria-label="{{.Title}}"></video>
+  <div class="ui-deck-caption">
+    <h2 class="ui-deck-title ui-clamp-2">{{.Title}}</h2>
+    <p class="ui-deck-sub">{{.Teacher}} · practiced {{.Drills}}×</p>
+    <p class="ui-deck-tags">{{range .Tags}}<span class="chip">{{.}}</span>{{end}}</p>
+  </div>
+</article>
+…
+<button type="button" class="ui-deck-btn accent" data-ui-deck-action="/v/{id}/favourite" data-ui-undo="/v/{id}/unfavourite"
+  data-ui-swipe="up" data-ui-key="ArrowUp f">{{icon "heart"}}<span class="ui-deck-label">Favourite</span></button>
+```
+
+```go
+// POST /v/{id}/favourite: nothing to undo when it already was one.
+if was {
+	writeJSON(w, map[string]any{"hearted": true, "undo": false})
+	return
+}
+```
+
+The demo's `/clips` is this deck.
+
 ### Page language (v0.6)
 
 `Layout.Lang` ("es" or "en", the default) sets `<html lang>` and the layout's own
@@ -1011,6 +1056,21 @@ file:line refs are against the snapshots of 5 Dec; per app, all of it deletion:
 Not in v0.7 (still in the apps): tag input (tango `tags.js`, video `app.js:535-640`), edit in
 place (tango `inline-edit.js`, `vocab.js`), select mode and its bar (video, photo), the upload
 drop zone (tango, book), the service worker, hover preview drawing, `--ui-toast-bottom`.
+
+## Moving an app to v0.8
+
+Additive: an app that bumps the pin and changes nothing keeps working. A deck
+`<video>` now plays on its own when its card is on top (an app's own script that
+does the same can go), and a deck action's JSON answer with an `undo` key is read
+(none of the apps send one). Per app:
+
+- **tangotracker**: the Review deck's card is the markup above. Delete
+  `app.css` `.review-card`, `.review-clip`, `.review-meta`, `.review-name`,
+  `.review-sub`, `.review-tags` and `static/review.js` (the play/pause
+  bookkeeping); `review.html` uses `.ui-deck-caption`, `.ui-deck-title`,
+  `.ui-deck-sub`, `.ui-deck-tags`. `/v/{id}/favourite` answers `{"undo": false}`
+  when the clip already was a favourite, so Undo no longer unfavourites it.
+- **Everyone else**: nothing for v0.8.
 
 ## Releasing, and what a stale branch costs
 

@@ -20,7 +20,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const fails = [];
 const check = (name, got, want) => { const ok = JSON.stringify(got) === JSON.stringify(want); console.log((ok ? 'ok   ' : 'FAIL ') + name + (ok ? '' : `  got ${JSON.stringify(got)} want ${JSON.stringify(want)}`)); if (!ok) fails.push(name); };
 const nav = async (url) => { await send('Page.enable'); await send('Page.navigate', { url }); await sleep(1200); };
-const VK = { Enter: 13, Escape: 27, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, p: 80, f: 70, i: 73, l: 76, s: 83, u: 85, '/': 191 };
+const VK = { Enter: 13, Escape: 27, End: 35, Home: 36, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, p: 80, f: 70, n: 78, i: 73, l: 76, s: 83, u: 85, '/': 191 };
 const key = async (k, code, modifiers = 0) => { for (const type of ['rawKeyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key: k, code: code || k, windowsVirtualKeyCode: VK[k] || 0, modifiers }); await sleep(350); };
 const topId = () => ev(`(document.querySelector('[data-ui-deck-card]:not(.leaving):not([hidden]):not(.behind)')||{}).getAttribute?.('data-ui-id')`);
 const count = () => ev(`document.querySelector('[data-ui-deck-count]').textContent`);
@@ -603,6 +603,48 @@ for (const [url, undo, lang] of [['/kit?lang=en', 'Undo', 'en'], ['/kit', 'Desha
 await nav('http://127.0.0.1:8199/kit?lang=en');
 await ev(`document.documentElement.removeAttribute('lang');document.querySelectorAll('.ui-toast').forEach(t=>t.remove());trackerui.toast('x',{undo:()=>{}})`);
 check('no lang at all: English', await ev(`document.querySelector('.ui-toast button').textContent`), 'Undo');
+
+// ==== v0.8 ====
+// -- a deck of clips: a <video> per card, a caption under it; only the top card plays
+const clipState = () => ev(`[...document.querySelectorAll('[data-ui-deck-card]')].slice(0,4).map(c=>{const v=c.querySelector('video');return [c.getAttribute('data-ui-id'), v.paused, v.preload]})`);
+const clipsPosts = (id) => ev(`fetch('/_posts').then(r=>r.json()).then(p=>p.filter(x=>x.startsWith('/clips/${id}/')).join(' '))`);
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/clips'); await sleep(600);
+  check(label + ' clips: the top card plays, the one behind loads paused, the rest wait (preload none)', await clipState(),
+    [['1', false, 'auto'], ['2', true, 'auto'], ['3', true, 'none'], ['4', true, 'none']]);
+  check(label + ' clips: the top clip is actually running', await ev(`document.querySelector('[data-ui-deck-card] video').currentTime > 0`), true);
+  check(label + ' clips: the video fills what the caption leaves, framed on black, untouchable, nothing scrolls', await ev(`(()=>{const c=document.querySelector('[data-ui-deck-card]'),v=c.querySelector('video'),cap=c.querySelector('.ui-deck-caption');const r=c.getBoundingClientRect(),vr=v.getBoundingClientRect(),cr=cap.getBoundingClientRect();const s=getComputedStyle(v);return [vr.height>r.height*0.5, vr.bottom<=cr.top+0.5, cr.bottom<=r.bottom+0.5, c.scrollHeight<=c.clientHeight+1, s.objectFit, s.pointerEvents, s.backgroundColor, document.documentElement.scrollWidth<=innerWidth]})()`),
+    [true, true, true, true, 'contain', 'none', 'rgb(0, 0, 0)', true]);
+  check(label + ' clips: the caption is a title, a muted line and chips', await ev(`(()=>{const cap=document.querySelector('.ui-deck-caption');return [getComputedStyle(cap.querySelector('.ui-deck-title')).fontWeight, getComputedStyle(cap.querySelector('.ui-deck-tags')).display, getComputedStyle(cap.querySelector('.ui-deck-tags .chip')).pointerEvents]})()`), ['600', 'flex', 'none']);
+}
+await phone();
+await nav('http://127.0.0.1:8199/clips'); await sleep(600);
+await key('p', 'KeyP'); await sleep(500);
+check('clips: deciding moves the playing to the next card', await clipState(), [['2', false, 'auto'], ['3', true, 'auto'], ['4', true, 'none'], ['5', true, 'none']]);
+await key('u', 'KeyU'); await sleep(500);
+check('clips: undo puts the clip back on top and it plays again, the next one pauses', (await clipState()).slice(0, 2), [['1', false, 'auto'], ['2', true, 'auto']]);
+// -- {"undo": false}: an action that changed nothing is undone without a request
+await key('ArrowUp'); await sleep(600);
+check('clips: up on a clip that already is a favourite moves on', await topId(), '2');
+await key('u', 'KeyU'); await sleep(700);
+check('clips: its undo puts the card back and posts nothing ({"undo": false})', [await topId(), await clipsPosts(1), await ev(`document.querySelectorAll('.ui-toast-error').length`)], ['1', '/clips/1/done /clips/1/undone /clips/1/fav', 0]);
+await key('n', 'KeyN'); await sleep(400);
+await key('ArrowUp'); await sleep(600);
+await key('u', 'KeyU'); await sleep(700);
+check('clips: up on a clip that was not a favourite is undone with its unfav', [await topId(), await clipsPosts(2)], ['2', '/clips/2/fav /clips/2/unfav']);
+// an undo pressed before the action answered still reads its {"undo": false}
+await ev(`(()=>{const f=window.fetch;window.fetch=function(u,o){return o&&o.method==='POST'&&/\/clips\/4\/fav$/.test(u)?new Promise(r=>setTimeout(r,500)).then(()=>f.apply(this,[u,o])):f.apply(this,arguments)}})()`);
+await key('n', 'KeyN'); await key('n', 'KeyN'); await sleep(300);
+check('clips: card 4 on top', await topId(), '4');
+await key('ArrowUp'); await key('u', 'KeyU'); await sleep(1200);
+check('clips: a quick undo waits for {"undo": false} and posts no unfav', [await topId(), await clipsPosts(4)], ['4', '/clips/4/fav']);
+// -- reduced motion: nothing plays on its own
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+await nav('http://127.0.0.1:8199/clips'); await sleep(600);
+check('clips, reduced motion: the top clip loads but does not play', (await clipState())[0], ['1', true, 'auto']);
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+await desk();
 
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();

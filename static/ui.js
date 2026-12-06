@@ -21,7 +21,9 @@
 //                           an action posts JSON when it or its card has data-ui-body='{...}',
 //                           and a 409 {"confirm": TEXT} is asked and resent with confirm: true;
 //                           drag stamps (data-ui-stamp), a swipe up (data-ui-swipe="up"),
-//                           tap-to-zoom (data-ui-deck-zoom), an info panel (button[data-ui-deck-info])
+//                           tap-to-zoom (data-ui-deck-zoom), an info panel (button[data-ui-deck-info]);
+//                           a card's <video> plays only on top; an action answering {"undo": false}
+//                           changed nothing, so its Undo just puts the card back
 //   form[data-ui-search]       "/" focuses its field, Escape clears it (Layout.Search)
 //   ul[data-ui-sort=URL]       hold a row (or grab its [data-ui-sort-handle]) and drag it;
 //                           on drop POSTs after=<id of the row above> (or before=<id below>)
@@ -574,6 +576,7 @@
         if (i === 0) c.removeAttribute('aria-hidden'); else c.setAttribute('aria-hidden', 'true');
       });
       if (list[0]) touch(list[0]);
+      clips(list);
       if (empty) empty.hidden = list.length > 0;
       if (count) {
         var n = parseInt(count.getAttribute('data-ui-total') || '', 10);
@@ -585,6 +588,25 @@
       });
       if (list.length) showInfo(); else closeInfo();
       if (list.length < 3) refill();
+    }
+
+    // clips keeps a deck of <video> cards in step: the card on top plays (not
+    // under reduced motion), the one behind it loads paused, every other one,
+    // a leaving card included, is paused. preload="none" in the markup keeps the
+    // cards further back from loading anything until they come up.
+    function clips(list) {
+      var vids = stage.querySelectorAll('[data-ui-deck-card] video');
+      if (!vids.length) return;
+      vids.forEach(function (v) {
+        var i = list.indexOf(v.closest('[data-ui-deck-card]'));
+        if (i === 0 || i === 1) { if (v.preload !== 'auto') v.preload = 'auto'; }
+        if (i === 0 && !reduceMotion) {
+          var p = v.play();
+          if (p && p.catch) p.catch(function () {});
+        } else if (!v.paused) {
+          v.pause();
+        }
+      });
     }
 
     function bump(delta) {
@@ -803,7 +825,20 @@
       bump(-1);
       draw();
       // The undo waits for this: an undo that reached the server first would undo nothing.
-      entry.done = decide(url, body).then(function () { return true; }, function (err) {
+      entry.done = decide(url, body).then(function (r) {
+        // An undoable action's answer may say what undoing it takes:
+        // {"undo": false} when it changed nothing (a favourite that already was
+        // one), so Undo only puts the card back; {"undo": "/url"} for another
+        // undo request than the button's data-ui-undo.
+        var type = r.headers.get('Content-Type') || '';
+        if (!entry.undo || r.status === 204 || type.indexOf('json') === -1) return true;
+        return r.json().then(function (j) {
+          if (j && typeof j === 'object' && Object.prototype.hasOwnProperty.call(j, 'undo')) {
+            entry.undo = typeof j.undo === 'string' && j.undo ? j.undo : false;
+          }
+          return true;
+        }, function () { return true; });
+      }, function (err) {
         var i = history.indexOf(entry);
         if (i >= 0) history.splice(i, 1);
         if (!entry.undone) {
@@ -845,13 +880,14 @@
         draw();
         return;
       }
-      if (!entry.undo) { history.push(entry); toast(W('noUndo', root)); return; }
+      if (entry.undo === null) { history.push(entry); toast(W('noUndo', root)); return; }
       entry.undone = true;
       putBack(entry.el, true);
       bump(1);
       draw();
       entry.done.then(function (saved) {
         if (!saved) return;   // the action never happened: nothing to undo
+        if (entry.undo === false) return;   // it changed nothing: nothing to put back
         return post(entry.undo);
       }).catch(function () {
         toast(W('undoFail', root), {error: true});
