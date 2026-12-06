@@ -769,7 +769,7 @@ What `ui.js` does for a `[data-ui-chat]`:
   |---|---|---|
   | `typing` | `{"on": true, "label": "…"}` | the typing row (label: the event's, else `data-ui-chat-typing`, else "Typing…"); `on: false` hides it |
   | `delta` | `{"id": "m7", "text": "…"}` | text appended to `#m7` (made as the other side's message, named `data-ui-chat-who`, if missing); it shows a caret until `done` |
-  | `item` | `{"id": "c3", "html": "<li …>"}` | the row put in place of `#c3`, or appended (a card whose status moved, a finished message) |
+  | `item` | `{"id": "c3", "html": "<li …>"}` | the row put in place of `#c3` (even when it carries another id: a streamed message replaced by the saved one), or appended (a card whose status moved, a finished message) |
   | `done` | `{"id": "m7"}` | `#m7` is complete; the typing row goes; `ui:chatdone` |
   | `fail` | `{"text": "…"}` | the typing row goes, a `.ui-msg-sys` line says why |
 
@@ -781,7 +781,10 @@ What `ui.js` does for a `[data-ui-chat]`:
 - `trackerui.chat(el)` returns `{add({text, mine, who, id}), typing(on, label),
   item(id, html), delta(id, text), sys(text), stream(url), send(text), close()}`
   for an app's own script. A chat replaced by `trackerui.refresh` closes its
-  stream and the new one starts its own.
+  stream and the new one starts its own; a log swapped under it (an
+  `ol.ui-chat-log[data-ui-refresh][id]`, v0.9.1) keeps the stream, and the
+  next rows go into the new log. Do not swap the log while a message streams:
+  its half-written row would go.
 
 A streaming endpoint must not be buffered: `Content-Type: text/event-stream`,
 `Cache-Control: no-store`, `X-Accel-Buffering: no`, and a flush after every

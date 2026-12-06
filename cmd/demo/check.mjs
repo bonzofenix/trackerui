@@ -692,6 +692,16 @@ check('chat: a fail event drops the typing row and says why', await ev(`[!!docum
 check('chat: trackerui.chat(root) adds a message', await ev(`(()=>{const c=trackerui.chat(document.querySelector('[data-ui-chat]'));const li=c.add({text:'<b>hola</b>',mine:true});return [li.querySelector('.ui-msg-text').innerHTML, c===trackerui.chat(document.querySelector('[data-ui-chat]'))]})()`), ['&lt;b&gt;hola&lt;/b&gt;', true]);
 await desk();
 
+// -- v0.9.1: a log swapped under the chat (trackerui.refresh) keeps getting the stream; item() replaces #id even
+// when the new row has its own id (a streamed message replaced by the saved one)
+await phone();
+await nav('http://127.0.0.1:8199/chat'); await sleep(500);
+await ev(`(()=>{const o=document.querySelector('.ui-chat-log'),n=o.cloneNode(true);n.setAttribute('data-swapped','');o.replaceWith(n)})()`);
+await ev(`(()=>{const t=document.getElementById('chat-t');t.value='Otra cosa';t.form.requestSubmit()})()`); await sleep(2600);
+check('chat: after the log was swapped, the sent text and the streamed answer land in the new log', await ev(`(()=>{const l=document.querySelector('.ui-chat-log');return [l.hasAttribute('data-swapped'), [...l.querySelectorAll('.ui-msg-mine .ui-msg-text')].pop().textContent, [...l.querySelectorAll('.ui-msg:not(.ui-msg-mine):not(#c1) .ui-msg-text')].pop().textContent]})()`), [true, 'Otra cosa', 'Perfecto, queda así. Te aviso cuando esté listo.']);
+check('chat: item(id, html) puts a row with another id in place of #id', await ev(`(()=>{const c=trackerui.chat(document.querySelector('[data-ui-chat]'));const i=[...document.querySelectorAll('.ui-chat-log > li')].indexOf(document.getElementById('m2'));c.item('m2','<li class="ui-msg" id="m2b"><div class="ui-msg-bubble"><div class="ui-msg-text">guardado</div></div></li>');return [!!document.getElementById('m2'), [...document.querySelectorAll('.ui-chat-log > li')].indexOf(document.getElementById('m2b'))===i]})()`), [false, true]);
+await desk();
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);
