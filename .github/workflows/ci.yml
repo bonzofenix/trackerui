@@ -86,7 +86,11 @@ jobs:
         run: |
           go build -o "$RUNNER_TEMP/demo" ./cmd/demo
           "$RUNNER_TEMP/demo" -addr 127.0.0.1:8199 > "$RUNNER_TEMP/demo.log" 2>&1 &
+          # A runner has no mouse, so (hover: hover) is false and the media
+          # card's hover preview never fires; tell Chrome it has a fine pointer
+          # that hovers, as a desktop does (the phone checks emulate touch).
           /usr/bin/google-chrome --headless=new --remote-debugging-port=9333 \
+            --blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4 \
             --user-data-dir="$RUNNER_TEMP/chrome" --no-first-run about:blank > "$RUNNER_TEMP/chrome.log" 2>&1 &
           ws=""
           for _ in $(seq 1 60); do
