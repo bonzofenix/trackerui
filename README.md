@@ -753,8 +753,10 @@ included. Give the textarea `data-ui-enter-send` for Enter to send.
 
 What `ui.js` does for a `[data-ui-chat]`:
 
-- **Opens at the end** (unless the URL has a #hash) and keeps the end in view
-  when a row arrives while the reader is there.
+- **Opens at the end** (unless the URL has a #hash), a reload too (v0.9.2: the
+  page sets `history.scrollRestoration = 'manual'`, so the browser does not put
+  back a position short of the rows that came since), and keeps the end in view
+  when a row arrives, or is replaced by a taller one, while the reader is there.
 - **Sends the composer with fetch** when the form has `data-ui-chat-send`
   (`="json"`: the form's fields as a JSON object; otherwise urlencoded). The text
   shows at once as my message and the field empties. A non-2xx answer or
