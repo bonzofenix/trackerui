@@ -1062,8 +1062,10 @@ a.ui-card-title:hover { color: var(--violet-bright); }
 .stat em { display: block; margin-top: 2px; font-style: normal; font-size: 0.75rem; color: var(--muted); }
 
 /* Server-drawn SVG charts (ui.Chart, ui.Sparkline): the colours are the --chart-* tokens, and the
- * strokes keep their width as the svg scales to its box. */
-.ui-chart { display: block; width: 100%; height: auto; overflow: visible; }
+ * strokes keep their width as the svg scales to its box. 520px at most: the axis text scales with
+ * the drawing, so a chart stretched across a desktop would shout. */
+.ui-chart { display: block; width: 100%; max-width: 520px; height: auto; overflow: visible; }
+.ui-chart:not(.ui-spark) { margin: var(--s3) 0; }
 .ui-spark { display: inline-block; width: 120px; max-width: 100%; vertical-align: middle; }
 .ui-chart .ui-c1 { --c: var(--chart-1); } .ui-chart .ui-c2 { --c: var(--chart-2); }
 .ui-chart .ui-c3 { --c: var(--chart-3); } .ui-chart .ui-c4 { --c: var(--chart-4); }
