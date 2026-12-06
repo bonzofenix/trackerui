@@ -1,0 +1,26 @@
+{{define "content"}}
+{{/* A chat thread (v0.9): me on the right, the other side on the left, a
+     task card and a draft to copy in the thread, quick replies under the last
+     message, a composer stuck to the bottom. The composer posts with fetch
+     (data-ui-chat-send); the answer arrives on the event stream
+     (data-ui-chat-stream): typing, then the text as it is written, then done. */}}
+<div class="ui-head"><h1>Conversación</h1></div>
+<section class="ui-chat" data-ui-chat data-ui-chat-stream="/chat/events" data-ui-chat-who="Asistente" data-ui-chat-typing="El asistente está escribiendo…" aria-label="Conversación">
+  <ol class="ui-chat-log" aria-live="polite">
+    <li class="ui-msg-sys">Ayer</li>
+    <li class="ui-msg ui-msg-mine" id="m1"><div class="ui-msg-bubble"><div class="ui-msg-text">¿Me buscás un hotel en Lisboa para el viernes?</div><div class="ui-msg-meta"><time>10:02</time></div></div></li>
+    <li class="ui-msg" id="m2"><div class="ui-msg-bubble"><span class="ui-msg-who">Asistente</span><div class="ui-msg-text">Lo dejo como tarea: busco tres opciones por debajo de 120 € la noche.</div><div class="ui-msg-meta"><time>10:02</time></div></div></li>
+    <li class="ui-msg" id="c1"><div class="ui-chat-card"><div class="ui-chat-card-head"><span class="ui-chat-card-title">Buscar hotel en Lisboa</span><span class="badge accent">En curso</span></div><span class="ui-chat-card-sub">Tablero viajes · asignada a investigación</span>{{bar 40 100 ""}}</div></li>
+    <li class="ui-msg" id="m3"><div class="ui-msg-bubble"><span class="ui-msg-who">Asistente</span><div class="ui-msg-text">Te escribí el mensaje para el dueño del piso:</div></div>
+      <div class="ui-draft"><span class="ui-draft-label">Borrador</span><p class="ui-draft-text" id="d1">Hola Marta, llego el viernes a las 18 h. ¿Te va bien que pase a buscar las llaves a las 18:30?</p>
+        <div class="ui-draft-actions"><button type="button" class="btn btn-sm" data-ui-copy="#d1">{{icon "copy"}}<span>Copiar</span></button> <a class="btn btn-sm btn-ghost" href="https://example.com/chat/marta" target="_blank" rel="noopener">Abrir el chat</a></div></div></li>
+    <li class="ui-msg" id="m4"><div class="ui-msg-bubble"><span class="ui-msg-who">Asistente</span><div class="ui-msg-text">¿Lo mando así o cambio la hora?</div></div>
+      <div class="ui-msg-replies"><button type="button" class="chip" data-ui-reply="Así está bien">Así está bien</button><button type="button" class="chip" data-ui-reply="Cambiá a las 19 h">Cambiá a las 19 h</button><button type="button" class="chip" data-ui-reply="Dejalo, lo escribo yo">Dejalo, lo escribo yo</button></div></li>
+  </ol>
+  <form class="ui-chat-composer" action="/chat/send" method="post" data-ui-chat-send autocomplete="off">
+    <label class="ui-sr-only" for="chat-t">Mensaje</label>
+    <textarea id="chat-t" name="text" rows="1" maxlength="2000" placeholder="Escribí un mensaje…" data-ui-enter-send></textarea>
+    <button type="submit" class="btn">Enviar</button>
+  </form>
+</section>
+{{end}}

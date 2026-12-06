@@ -646,6 +646,52 @@ check('clips, reduced motion: the top clip loads but does not play', (await clip
 await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 await desk();
 
+// ==== v0.9 ====
+// -- chat: bubbles both sides, quick replies under the last message only, a sticky composer, a stream
+const log = () => ev(`[...document.querySelectorAll('.ui-chat-log > li')].map(l=>(l.classList.contains('ui-msg-mine')?'me:':l.classList.contains('ui-msg-sys')?'sys:':'them:')+(l.querySelector('.ui-msg-text,.ui-chat-card-title,.ui-draft-text')||l).textContent.trim()).join(' | ')`);
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/chat'); await sleep(400);
+  check(label + ' chat: mine on the right, theirs on the left, no sideways scroll', await ev(`(()=>{const m=document.querySelector('#m1 .ui-msg-bubble').getBoundingClientRect(),t=document.querySelector('#m2 .ui-msg-bubble').getBoundingClientRect(),log=document.querySelector('.ui-chat-log').getBoundingClientRect();return [Math.abs(m.right-log.right)<2, Math.abs(t.left-log.left)<2, m.width<log.width, document.documentElement.scrollWidth<=innerWidth]})()`), [true, true, true, true]);
+  check(label + ' chat: the bubbles differ (accent tint for me)', await ev(`getComputedStyle(document.querySelector('#m1 .ui-msg-bubble')).backgroundColor!==getComputedStyle(document.querySelector('#m2 .ui-msg-bubble')).backgroundColor`), true);
+  check(label + ' chat: quick replies show under the last message', await ev(`[...document.querySelectorAll('.ui-msg-replies')].map(r=>getComputedStyle(r).display)`), ['flex']);
+  check(label + ' chat: the page opens at the end, the composer on the bottom edge', await ev(`(()=>{const s=document.scrollingElement,c=document.querySelector('.ui-chat-composer').getBoundingClientRect();return [s.scrollHeight-s.scrollTop-s.clientHeight<2, Math.abs(c.bottom-innerHeight)<2]})()`), [true, true]);
+  await ev(`scrollTo(0,0)`); await sleep(100);
+  check(label + ' chat: scrolled up, the composer stays on the bottom edge', await ev(`document.scrollingElement.scrollHeight>innerHeight ? Math.abs(document.querySelector('.ui-chat-composer').getBoundingClientRect().bottom-innerHeight)<2 : 'short page'`), await ev(`document.scrollingElement.scrollHeight>innerHeight ? true : 'short page'`));
+  check(label + ' chat: the task card and the draft are cards in the thread', await ev(`[getComputedStyle(document.querySelector('.ui-chat-card')).borderTopStyle, getComputedStyle(document.querySelector('.ui-draft')).borderTopStyle, getComputedStyle(document.querySelector('.ui-draft-text')).whiteSpace]`), ['solid', 'dashed', 'pre-wrap']);
+}
+await phone();
+await nav('http://127.0.0.1:8199/chat'); await sleep(500);
+await ev(`navigator.clipboard.writeText=t=>{window.__clip=t;return Promise.resolve()}`);
+await ev(`document.querySelector('[data-ui-copy="#d1"]').click()`); await sleep(200);
+check('chat: Copy on a draft copies its text and says so', await ev(`[window.__clip, document.querySelector('[data-ui-copy="#d1"]').textContent.trim()]`), ['Hola Marta, llego el viernes a las 18 h. ¿Te va bien que pase a buscar las llaves a las 18:30?', 'Copiado']);
+await ev(`document.querySelector('[data-ui-reply="Cambiá a las 19 h"]').click()`); await sleep(100);
+check('chat: a quick reply is sent at once as my message, and the replies go', [await ev(`document.querySelector('.ui-chat-log > .ui-msg.ui-msg-mine:last-of-type .ui-msg-text')?.textContent`), await ev(`[...document.querySelectorAll('.ui-msg-replies')].filter(r=>getComputedStyle(r).display!=='none').length`)], ['Cambiá a las 19 h', 0]);
+await sleep(350);
+check('chat: the other side is typing (dots and the page\'s label)', await ev(`(()=>{const t=document.querySelector('[data-ui-typing]');return t?[t.querySelectorAll('.ui-typing i').length, t.querySelector('.ui-typing-label').textContent, t===document.querySelector('.ui-chat-log').lastElementChild]:null})()`), [3, 'El asistente está escribiendo…', true]);
+await sleep(700);
+const partial = await ev(`(()=>{const m=document.querySelector('.ui-msg.ui-msg-streaming');return m?[m.querySelector('.ui-msg-who').textContent, m.querySelector('.ui-msg-text').textContent.length>0, !!document.querySelector('[data-ui-typing]')]:null})()`);
+check('chat: the answer streams in (a growing message, the typing row gone)', partial, ['Asistente', true, false]);
+await sleep(1500);
+check('chat: done: the whole answer, no caret, at the end of the log', await ev(`(()=>{const l=[...document.querySelectorAll('.ui-chat-log > .ui-msg:not(#c1)')].pop();return [l.querySelector('.ui-msg-text').textContent, l.classList.contains('streaming')]})()`), ['Perfecto, queda así. Te aviso cuando esté listo.', false]);
+check('chat: an item event replaced the task card in place', await ev(`[document.querySelectorAll('#c1').length, document.querySelector('#c1 .badge').textContent]`), [1, 'Hecha']);
+check('chat: the server got the reply', await ev(`fetch('/chat/_sent').then(r=>r.json()).then(l=>l[l.length-1])`), 'Cambiá a las 19 h');
+check('chat: the page stayed at the end', await ev(`(()=>{const s=document.scrollingElement;return s.scrollHeight-s.scrollTop-s.clientHeight<2})()`), true);
+// typed text, Enter sends; a failed send stays, marked, and a tap retries it
+await ev(`(()=>{const t=document.getElementById('chat-t');t.focus();t.value='falla'})()`);
+await key('Enter'); await sleep(400);
+check('chat: a failed send stays in the thread, marked, the field empty', await ev(`(()=>{const m=document.querySelector('.ui-chat-log > .ui-msg.ui-msg-mine.ui-msg-failed');return m?[m.querySelector('.ui-msg-text').textContent, getComputedStyle(m.querySelector('.ui-msg-bubble')).borderTopColor, document.getElementById('chat-t').value]:null})()`), ['falla', 'rgb(239, 68, 68)', '']);
+const fallas = () => ev(`fetch('/chat/_sent').then(r=>r.json()).then(l=>l.filter(x=>x==='falla').length)`);
+const f0 = await fallas();
+await ev(`document.querySelector('.ui-msg.ui-msg-mine.ui-msg-failed .ui-msg-bubble').click()`); await sleep(400);
+check('chat: a tap on it sends it again (one bubble, not two)', [(await fallas()) - f0, await ev(`[...document.querySelectorAll('.ui-msg.ui-msg-mine')].filter(m=>m.textContent.includes('falla')).length`)], [1, 1]);
+// a fail event: the typing row goes, a system line says why
+await ev(`fetch('/chat/_fail',{method:'POST'})`); await sleep(500);
+check('chat: a fail event drops the typing row and says why', await ev(`[!!document.querySelector('[data-ui-typing]'), document.querySelector('.ui-chat-log').lastElementChild.className, document.querySelector('.ui-chat-log').lastElementChild.textContent]`), [false, 'ui-msg-sys', 'El asistente no respondió']);
+// trackerui.chat(root) for an app's own script
+check('chat: trackerui.chat(root) adds a message', await ev(`(()=>{const c=trackerui.chat(document.querySelector('[data-ui-chat]'));const li=c.add({text:'<b>hola</b>',mine:true});return [li.querySelector('.ui-msg-text').innerHTML, c===trackerui.chat(document.querySelector('[data-ui-chat]'))]})()`), ['&lt;b&gt;hola&lt;/b&gt;', true]);
+await desk();
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);

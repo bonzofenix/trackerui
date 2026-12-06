@@ -724,6 +724,93 @@ if was {
 
 The demo's `/clips` is this deck.
 
+### Chat thread (v0.9)
+
+A conversation between the person using the app ("me", on the right) and the
+other side (an assistant, a contact, on the left), with a composer stuck to the
+bottom of the screen. Rows are `<li>`s in an `ol.ui-chat-log`:
+
+- `.ui-msg` (the other side) and `.ui-msg.ui-msg-mine` hold a `.ui-msg-bubble`:
+  `.ui-msg-who` (a name), `.ui-msg-text` (`white-space: pre-wrap`), `.ui-msg-meta`
+  (a time). My bubbles are accent-tinted.
+- `.ui-msg-sys`: a centred line (a date, "the task finished", an error).
+- `.ui-msg-replies` after the bubble: quick replies, `button.chip[data-ui-reply="text"]`.
+  They show **under the last row only**: once anything follows, CSS hides them.
+  A tap sends the text as my message.
+- `.ui-chat-card` in a `.ui-msg`: something the conversation started (a task
+  and its status): `.ui-chat-card-head` with `.ui-chat-card-title` and a
+  `.badge`, `.ui-chat-card-sub`, and a `{{bar}}` if there is progress.
+- `.ui-draft` in a `.ui-msg`: text written for someone else, to copy and send
+  by hand: `.ui-draft-label`, `.ui-draft-text` (give it an id),
+  `.ui-draft-actions` with a `.btn.btn-sm` `data-ui-copy="#id"` button and any `.btn.btn-sm.btn-ghost` link.
+- The typing row (`li[data-ui-typing]`, three dots and a label) is drawn by
+  `ui.js`.
+
+`form.ui-chat-composer` (a `textarea` that grows to 160px, a send button) is
+`position: sticky; bottom: 0`, and a page that has one drops the container's
+bottom padding, so it sits on the screen's bottom edge, the safe area
+included. Give the textarea `data-ui-enter-send` for Enter to send.
+
+What `ui.js` does for a `[data-ui-chat]`:
+
+- **Opens at the end** (unless the URL has a #hash) and keeps the end in view
+  when a row arrives while the reader is there.
+- **Sends the composer with fetch** when the form has `data-ui-chat-send`
+  (`="json"`: the form's fields as a JSON object; otherwise urlencoded). The text
+  shows at once as my message and the field empties. A non-2xx answer or
+  `{"ok": false}` marks the message (`.ui-msg-failed`, red border, "Not sent ·
+  tap to retry"); a tap sends it again. `ui:chatsent` / `ui:chatsendfailed`
+  carry `{text, el}`. Without `data-ui-chat-send` the form submits as the app
+  wants, and a quick reply fills the field and submits it.
+- **Plays a server-sent event stream** from `data-ui-chat-stream="URL"`
+  (`EventSource`, credentials included):
+
+  | event | data | effect |
+  |---|---|---|
+  | `typing` | `{"on": true, "label": "…"}` | the typing row (label: the event's, else `data-ui-chat-typing`, else "Typing…"); `on: false` hides it |
+  | `delta` | `{"id": "m7", "text": "…"}` | text appended to `#m7` (made as the other side's message, named `data-ui-chat-who`, if missing); it shows a caret until `done` |
+  | `item` | `{"id": "c3", "html": "<li …>"}` | the row put in place of `#c3`, or appended (a card whose status moved, a finished message) |
+  | `done` | `{"id": "m7"}` | `#m7` is complete; the typing row goes; `ui:chatdone` |
+  | `fail` | `{"text": "…"}` | the typing row goes, a `.ui-msg-sys` line says why |
+
+  Every event also fires `ui:chat` `{type, data}` on the `[data-ui-chat]`. When
+  the connection drops, the chat shows "Connection lost · reconnecting…"
+  (`data-ui-chat-offline`); when it is back, `ui:chatreconnect` tells the app
+  to fetch what it missed. Text from the stream and from `add` is text, never
+  HTML; only `item` takes markup (the app's own, from its server).
+- `trackerui.chat(el)` returns `{add({text, mine, who, id}), typing(on, label),
+  item(id, html), delta(id, text), sys(text), stream(url), send(text), close()}`
+  for an app's own script. A chat replaced by `trackerui.refresh` closes its
+  stream and the new one starts its own.
+
+A streaming endpoint must not be buffered: `Content-Type: text/event-stream`,
+`Cache-Control: no-store`, `X-Accel-Buffering: no`, and a flush after every
+event; a comment line (`: ping`) every 15–30 s keeps proxies from closing it.
+
+```html
+<section class="ui-chat" data-ui-chat data-ui-chat-stream="/c/{{.ID}}/events" data-ui-chat-who="Assistant"
+         data-ui-chat-typing="The assistant is typing…">
+  <ol class="ui-chat-log" aria-live="polite">
+    <li class="ui-msg ui-msg-mine" id="m1"><div class="ui-msg-bubble"><div class="ui-msg-text">Find me a hotel</div></div></li>
+    <li class="ui-msg" id="c1"><div class="ui-chat-card"><div class="ui-chat-card-head">
+      <span class="ui-chat-card-title">Find a hotel</span><span class="badge accent">Running</span></div></div></li>
+    <li class="ui-msg" id="m2"><div class="ui-msg-bubble"><span class="ui-msg-who">Assistant</span>
+        <div class="ui-msg-text">I wrote the message for the owner:</div></div>
+      <div class="ui-draft"><span class="ui-draft-label">Draft</span><p class="ui-draft-text" id="d1">Hi Marta, …</p>
+        <div class="ui-draft-actions"><button type="button" class="btn btn-sm" data-ui-copy="#d1">{{icon "copy"}}<span>Copy</span></button>
+          <a class="btn btn-sm btn-ghost" href="https://wa.me/…" target="_blank" rel="noopener">Open the chat</a></div></div>
+      <div class="ui-msg-replies"><button type="button" class="chip" data-ui-reply="Looks good">Looks good</button></div></li>
+  </ol>
+  <form class="ui-chat-composer" action="/c/{{.ID}}/send" method="post" data-ui-chat-send>
+    <textarea name="text" rows="1" placeholder="Write a message…" data-ui-enter-send></textarea>
+    <button type="submit" class="btn">Send</button>
+  </form>
+</section>
+```
+
+The demo's `/chat` is this thread, with a stream that types, writes the answer
+word by word and then moves the task card to done.
+
 ### Page language (v0.6)
 
 `Layout.Lang` ("es" or "en", the default) sets `<html lang>` and the layout's own
@@ -1071,6 +1158,14 @@ does the same can go), and a deck action's JSON answer with an `undo` key is rea
   `.ui-deck-sub`, `.ui-deck-tags`. `/v/{id}/favourite` answers `{"undo": false}`
   when the clip already was a favourite, so Undo no longer unfavourites it.
 - **Everyone else**: nothing for v0.8.
+
+## Moving an app to v0.9
+
+Additive: nothing changes for a page without `[data-ui-chat]`. Per app:
+
+- **An app with a hand-made conversation** (bubbles, a sticky composer of its
+  own): move it to this markup and delete the app's rules for it.
+- **Everyone else**: nothing for v0.9.
 
 ## Releasing, and what a stale branch costs
 

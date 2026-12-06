@@ -39,6 +39,12 @@
 //   form[data-ui-fetch]        posted with fetch: toggles (aria-pressed) that flip at once and roll back, parts of the
 //                           page swapped from the response (data-ui-refresh), data-ui-busy; ui:posted / ui:postfailed
 //   [data-ui-hover]            on a card: ui:previewstart / ui:previewend on its .ui-thumb while a mouse rests on it
+//   [data-ui-chat]             a chat thread (v0.9): .ui-msg bubbles (.ui-msg-mine on the right), quick replies under the
+//                           last message only ([data-ui-reply] sends its text), a sticky .ui-chat-composer
+//                           (posted with fetch when it has data-ui-chat-send, the text shown at once),
+//                           a typing row, and a server-sent event stream (data-ui-chat-stream=URL):
+//                           typing / delta / item / done / fail events; ui:chat, ui:chatdone, ui:chatsent,
+//                           ui:chatreconnect; trackerui.chat(root) for add / typing / item / stream
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -70,7 +76,9 @@
     deckFail: ['Could not save. Try again.', 'No se pudo guardar. Probá de nuevo.'],
     undoFail: ['Could not undo', 'No se pudo deshacer'], noUndo: ['This cannot be undone', 'Esta acción no se puede deshacer'],
     moveFail: ['Could not move', 'No se pudo mover'], saveFail: ['Could not save', 'No se pudo guardar'],
-    sure: ['Are you sure?', '¿Seguro?'], copied: ['Copied', 'Copiado'], selected: ['Selected: copy it', 'Seleccionado: copialo'], copyFail: ['Could not copy', 'No se pudo copiar']
+    sure: ['Are you sure?', '¿Seguro?'], copied: ['Copied', 'Copiado'], selected: ['Selected: copy it', 'Seleccionado: copialo'], copyFail: ['Could not copy', 'No se pudo copiar'],
+    typing: ['Typing…', 'Escribiendo…'], notSent: ['Not sent · tap to retry', 'No se envió · tocá para reintentar'],
+    offline: ['Connection lost · reconnecting…', 'Sin conexión · reconectando…']
   };
   function W(key, el) { return WORDS[key][es(el) ? 1 : 0]; }
 
@@ -1491,6 +1499,232 @@
   // A card that was removed or swapped under the pointer must not stay "hovered".
   document.addEventListener('ui:refreshed', hoverEnd);
 
+  // ---- chat (v0.9) ---------------------------------------------------------
+  // A thread between "me" (.ui-msg.ui-msg-mine, right) and the other side (left). The
+  // page renders what is there; this keeps the end in view, sends the composer
+  // with fetch (the text shows at once, a failure keeps it for a retry), turns a
+  // quick reply into a sent message, and plays a server-sent event stream:
+  //   event: typing  data: {"on": true, "label": "…"}      the typing row
+  //   event: delta   data: {"id": "m7", "text": "…"}       text appended to message m7 (made if missing)
+  //   event: item    data: {"id": "c3", "html": "<li…>"}   one row put in place of #c3, or appended
+  //   event: done    data: {"id": "m7"}                     m7 is complete; ui:chatdone
+  //   event: fail    data: {"text": "…"}                    a system row with the text; the typing row goes
+  // Every event is also fired as ui:chat {type, data} on the [data-ui-chat].
+
+  function scroller() { return document.scrollingElement || document.documentElement; }
+  function atEnd() { var s = scroller(); return s.scrollHeight - s.scrollTop - s.clientHeight < 120; }
+  function toEnd() { var s = scroller(); s.scrollTop = s.scrollHeight; }
+
+  var chats = [];
+
+  function Chat(root) {
+    if (root.uiChat) return root.uiChat;
+    chats.push(root);
+    var log = root.querySelector('.ui-chat-log');
+    var form = root.querySelector('form.ui-chat-composer');
+    var source = null, lost = false;
+
+    function fire(name, detail) { root.dispatchEvent(new CustomEvent(name, {bubbles: true, detail: detail})); }
+
+    function typingRow() { return log.querySelector('[data-ui-typing]'); }
+
+    // put adds a row before the typing row, keeping the end in view when the
+    // reader was there (or when it is their own message).
+    function put(li, mine) {
+      var end = mine || atEnd(), t = typingRow();
+      if (t && li !== t) log.insertBefore(li, t); else log.appendChild(li);
+      if (end) toEnd();
+      return li;
+    }
+
+    function add(o) {
+      o = o || {};
+      var li = document.createElement('li');
+      li.className = 'ui-msg' + (o.mine ? ' ui-msg-mine' : '');
+      if (o.id) li.id = o.id;
+      var b = document.createElement('div');
+      b.className = 'ui-msg-bubble';
+      if (o.who) {
+        var w = document.createElement('span');
+        w.className = 'ui-msg-who';
+        w.textContent = o.who;
+        b.appendChild(w);
+      }
+      var t = document.createElement('div');
+      t.className = 'ui-msg-text';
+      t.textContent = o.text || '';
+      b.appendChild(t);
+      li.appendChild(b);
+      return put(li, o.mine);
+    }
+
+    function typing(on, text) {
+      var row = typingRow();
+      if (!on) { if (row) row.remove(); return; }
+      if (!row) {
+        row = document.createElement('li');
+        row.className = 'ui-msg ui-msg-typing';
+        row.setAttribute('data-ui-typing', '');
+        row.innerHTML = '<div class="ui-msg-bubble"><span class="ui-typing" aria-hidden="true"><i></i><i></i><i></i></span> <span class="ui-typing-label"></span></div>';
+        put(row);
+      }
+      row.querySelector('.ui-typing-label').textContent = text || root.getAttribute('data-ui-chat-typing') || W('typing', root);
+    }
+
+    function item(id, html) {
+      var tpl = document.createElement('template');
+      tpl.innerHTML = String(html || '').trim();
+      var li = tpl.content.firstElementChild;
+      if (!li) return null;
+      if (id && !li.id) li.id = id;
+      var old = li.id && document.getElementById(li.id);
+      if (old && log.contains(old)) { old.replaceWith(li); return li; }
+      return put(li);
+    }
+
+    function delta(id, text) {
+      var li = id && document.getElementById(id);
+      if (!li || !log.contains(li)) li = add({id: id, who: root.getAttribute('data-ui-chat-who') || ''});
+      li.classList.add('ui-msg-streaming');
+      var end = atEnd();
+      typing(false);
+      li.querySelector('.ui-msg-text').appendChild(document.createTextNode(text || ''));
+      if (end) toEnd();
+      return li;
+    }
+
+    function sys(text) {
+      var li = document.createElement('li');
+      li.className = 'ui-msg-sys';
+      li.setAttribute('role', 'status');
+      li.textContent = text;
+      return put(li);
+    }
+
+    function data(e) { try { return JSON.parse(e.data); } catch (x) { return {}; } }
+
+    function stream(url) {
+      if (source) source.close();
+      if (!url || !window.EventSource) return null;
+      source = new EventSource(url, {withCredentials: true});
+      source.addEventListener('typing', function (e) { var d = data(e); typing(d.on !== false, d.label); fire('ui:chat', {type: 'typing', data: d}); });
+      source.addEventListener('delta', function (e) { var d = data(e); delta(d.id, d.text); fire('ui:chat', {type: 'delta', data: d}); });
+      source.addEventListener('item', function (e) { var d = data(e); item(d.id, d.html); fire('ui:chat', {type: 'item', data: d}); });
+      source.addEventListener('done', function (e) {
+        var d = data(e), li = d.id && document.getElementById(d.id);
+        if (li) li.classList.remove('ui-msg-streaming');
+        typing(false);
+        fire('ui:chat', {type: 'done', data: d});
+        fire('ui:chatdone', d);
+      });
+      source.addEventListener('fail', function (e) {
+        var d = data(e);
+        typing(false);
+        log.querySelectorAll('.ui-msg.ui-msg-streaming').forEach(function (m) { m.classList.remove('ui-msg-streaming'); });
+        if (d.text) sys(d.text);
+        fire('ui:chat', {type: 'fail', data: d});
+      });
+      source.addEventListener('open', function () {
+        root.removeAttribute('data-ui-chat-offline');
+        if (lost) { lost = false; fire('ui:chatreconnect', {}); }   // missed events: the page refetches
+      });
+      source.addEventListener('error', function () {
+        lost = true;
+        root.setAttribute('data-ui-chat-offline', W('offline', root));
+      });
+      return source;
+    }
+
+    // send posts the composer: urlencoded, or JSON with data-ui-chat-send="json".
+    function send(text, retry) {
+      if (!form || !text) return;
+      var li = retry || add({text: text, mine: true});
+      li.classList.remove('ui-msg-failed');
+      li.classList.add('ui-msg-sending');
+      var fd = new FormData(form), body, headers = {'Accept': 'application/json'};
+      var field = form.querySelector('textarea, input[type="text"]');
+      if (field && field.name) fd.set(field.name, text);
+      if (form.getAttribute('data-ui-chat-send') === 'json') {
+        var o = {};
+        fd.forEach(function (v, k) { o[k] = v; });
+        body = JSON.stringify(o);
+        headers['Content-Type'] = 'application/json';
+      } else {
+        body = new URLSearchParams(fd);
+      }
+      if (field && !retry) { field.value = ''; grow(field); }
+      return fetch(form.getAttribute('action') || location.href, {method: 'POST', credentials: 'same-origin', headers: headers, body: body})
+        .then(function (r) {
+          return r.text().then(function (t) {
+            var j = null;
+            try { j = JSON.parse(t); } catch (x) { /* not JSON */ }
+            if (!r.ok || (j && j.ok === false)) { var err = new Error((j && j.error) || String(r.status)); throw err; }
+            li.classList.remove('ui-msg-sending');
+            fire('ui:chatsent', {text: text, el: li, response: j});
+          });
+        })
+        .catch(function (err) {
+          li.classList.remove('ui-msg-sending');
+          li.classList.add('ui-msg-failed');
+          li.setAttribute('title', W('notSent', root));
+          li.uiRetry = function () { send(text, li); };
+          fire('ui:chatsendfailed', {text: text, el: li, error: err.message});
+        });
+    }
+
+    function grow(t) {
+      t.style.height = 'auto';
+      t.style.height = Math.min(t.scrollHeight + 2, 160) + 'px';
+    }
+
+    if (form && form.hasAttribute('data-ui-chat-send')) {
+      form.addEventListener('submit', function (e) {
+        e.preventDefault();
+        var field = form.querySelector('textarea, input[type="text"]');
+        var text = field ? field.value.trim() : '';
+        if (text) send(text);
+      });
+    }
+    if (form) form.addEventListener('input', function (e) { if (e.target.tagName === 'TEXTAREA') grow(e.target); });
+    root.addEventListener('click', function (e) {
+      var r = e.target.closest && e.target.closest('[data-ui-reply]');
+      if (r && root.contains(r)) {
+        e.preventDefault();
+        var text = r.getAttribute('data-ui-reply') || r.textContent.trim();
+        var field = form && form.querySelector('textarea, input[type="text"]');
+        if (form && form.hasAttribute('data-ui-chat-send')) { send(text); return; }
+        if (field) {
+          field.value = text;
+          if (form.requestSubmit) form.requestSubmit(); else form.submit();
+          return;
+        }
+        fire('ui:reply', {text: text});
+        return;
+      }
+      var f = e.target.closest && e.target.closest('.ui-msg.ui-msg-failed');
+      if (f && f.uiRetry) { e.preventDefault(); f.uiRetry(); }
+    });
+
+    if (root.getAttribute('data-ui-chat-stream')) stream(root.getAttribute('data-ui-chat-stream'));
+    if (!location.hash) {
+      toEnd();
+      // fonts and pictures that arrive later grow the page: still at the end once it has loaded
+      if (document.readyState !== 'complete') window.addEventListener('load', toEnd);
+    }
+
+    root.uiChat = {add: add, typing: typing, item: item, delta: delta, sys: sys, stream: stream, send: send,
+      close: function () { if (source) source.close(); source = null; }};
+    return root.uiChat;
+  }
+
+  document.querySelectorAll('[data-ui-chat]').forEach(Chat);
+  // A chat swapped in by trackerui.refresh keeps working; the one it replaced
+  // closes its stream.
+  document.addEventListener('ui:refreshed', function () {
+    chats = chats.filter(function (c) { if (document.contains(c)) return true; c.uiChat.close(); return false; });
+    document.querySelectorAll('[data-ui-chat]').forEach(Chat);
+  });
+
   // ---- open on load -----------------------------------------------------------
 
   document.querySelectorAll('dialog[data-ui-open]').forEach(function (d) {
@@ -1515,4 +1749,5 @@
   api.sort = Sort;
   api.expand = Expand;
   api.refresh = refresh;
+  api.chat = Chat;
 })();

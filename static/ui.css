@@ -342,6 +342,9 @@ summary:focus-visible,
 
 .container { max-width: var(--container); margin: 0 auto;
   padding: var(--s6) var(--s5) 96px; }
+/* A page with a chat composer (v0.9) gives up the bottom padding: the
+ * composer sticks to the screen's bottom edge, the end of the page included. */
+.container:has(.ui-chat-composer) { padding-bottom: 0; }
 
 /* ---- Surfaces --------------------------------------------------------- */
 
@@ -1193,6 +1196,53 @@ a.ui-card-title:hover { color: var(--violet-bright); }
 .ui-tokens td:nth-child(2), .ui-tokens td:nth-child(3) { white-space: nowrap; }
 .ui-tokens .ui-revoked td:first-child { color: var(--muted); text-decoration: line-through; }
 @media (max-width: 480px) { .ui-tokens th, .ui-tokens td { padding: var(--s2) var(--s1); } }
+
+/* ---- Chat thread (data-ui-chat, v0.9) ----------------------------------
+ * Me on the right (.ui-msg.ui-msg-mine, accent-tinted), the other side on the left.
+ * Quick replies show under the last message only. The composer sticks to the
+ * bottom of the screen (see .container:has(.ui-chat-composer)). */
+.ui-chat { display: flex; flex-direction: column; min-width: 0; }
+.ui-chat-log { list-style: none; margin: 0; padding: 0 0 var(--s3); display: flex; flex-direction: column; gap: var(--s2); min-width: 0; }
+.ui-msg { display: flex; flex-direction: column; align-items: flex-start; gap: var(--s2); min-width: 0; }
+.ui-msg.ui-msg-mine { align-items: flex-end; }
+.ui-msg-bubble { max-width: min(85%, 640px); padding: var(--s2) var(--s3); border: 1px solid var(--border);
+  border-radius: 14px 14px 14px 4px; background: var(--surface-2); overflow-wrap: anywhere; }
+.ui-msg.ui-msg-mine .ui-msg-bubble { background: var(--violet-soft); border-color: transparent; border-radius: 14px 14px 4px 14px; }
+.ui-msg-who { display: block; font-size: 0.75rem; font-weight: 600; color: var(--violet-bright); }
+.ui-msg-text { white-space: pre-wrap; }
+.ui-msg-meta { margin-top: 2px; font-size: 0.75rem; color: var(--faint); font-variant-numeric: tabular-nums; }
+.ui-msg.ui-msg-sending .ui-msg-bubble { opacity: 0.6; }
+.ui-msg.ui-msg-failed .ui-msg-bubble { border-color: var(--danger); cursor: pointer; }
+.ui-msg.ui-msg-failed::after { content: attr(title); font-size: 0.75rem; color: var(--danger); }
+.ui-msg.ui-msg-streaming .ui-msg-text::after { content: "▍"; margin-left: 1px; color: var(--violet-bright); animation: ui-caret 1s steps(2, start) infinite; }
+@keyframes ui-caret { to { visibility: hidden; } }
+.ui-msg-sys { align-self: center; max-width: 90%; text-align: center; font-size: 0.8125rem; color: var(--faint); }
+/* Quick replies: under the last message, and only while it is the last row. */
+.ui-msg-replies { display: flex; flex-wrap: wrap; gap: var(--s2); max-width: min(85%, 640px); }
+.ui-chat-log > :not(:last-child) .ui-msg-replies, .ui-msg.ui-msg-mine .ui-msg-replies { display: none; }
+/* The other side is typing: three dots and a label. */
+.ui-typing { display: inline-flex; gap: 3px; vertical-align: middle; }
+.ui-typing i { width: 6px; height: 6px; border-radius: 50%; background: var(--muted); animation: ui-typing 1.2s infinite ease-in-out; }
+.ui-typing i:nth-child(2) { animation-delay: 0.15s; }
+.ui-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes ui-typing { 0%, 60%, 100% { opacity: 0.3; transform: none; } 30% { opacity: 1; transform: translateY(-3px); } }
+.ui-typing-label { font-size: 0.8125rem; color: var(--muted); }
+/* A card in the thread (a task and its status) and a draft to copy. */
+.ui-chat-card, .ui-draft { width: min(85%, 640px); padding: var(--s3); border-radius: var(--radius); background: var(--surface); }
+.ui-chat-card { border: 1px solid var(--border); display: grid; gap: var(--s1); }
+.ui-chat-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
+.ui-chat-card-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
+.ui-chat-card-sub { font-size: 0.875rem; color: var(--muted); }
+.ui-draft { border: 1px dashed var(--violet); }
+.ui-draft-label { display: block; margin-bottom: var(--s1); font-size: 0.75rem; font-weight: 600; color: var(--violet-bright); }
+.ui-draft-text { margin: 0 0 var(--s3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.ui-draft-actions { display: flex; flex-wrap: wrap; gap: var(--s2); }
+/* The composer: one line that grows to 160px, the send button beside it. */
+.ui-chat-composer { position: sticky; bottom: 0; z-index: 5; display: flex; align-items: flex-end; gap: var(--s2);
+  padding: var(--s3) 0 calc(var(--s3) + env(safe-area-inset-bottom, 0px)); background: var(--bg); border-top: 1px solid var(--border); }
+.ui-chat-composer textarea, .ui-chat-composer input[type="text"] { flex: 1; min-width: 0; resize: none; max-height: 160px; }
+[data-ui-chat-offline]::before { content: attr(data-ui-chat-offline); display: block; margin-bottom: var(--s2); padding: var(--s1) var(--s3);
+  border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn); font-size: 0.8125rem; }
 
 /* ---- Motion ----------------------------------------------------------- */
 

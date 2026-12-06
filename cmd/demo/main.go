@@ -633,6 +633,87 @@ func main() {
 		}
 		http.Redirect(w, req, "/", http.StatusSeeOther)
 	})
+	// The chat (v0.9): /chat/send takes the composer (a text "falla" answers 500, for the retry);
+	// /chat/events streams the answer to whoever listens: typing, the text word by word, done, then the
+	// task card moves to "Hecha". /chat/_sent lists what arrived, for check.mjs.
+	var chatMu sync.Mutex
+	var chatSent []string
+	chatSubs := map[chan string]bool{}
+	chatN := 0
+	chatPush := func(ev string, v any) {
+		b, _ := json.Marshal(v)
+		chatMu.Lock()
+		defer chatMu.Unlock()
+		for c := range chatSubs {
+			select {
+			case c <- "event: " + ev + "\ndata: " + string(b) + "\n\n":
+			default:
+			}
+		}
+	}
+	mux.HandleFunc("GET /chat", func(w http.ResponseWriter, req *http.Request) {
+		show(w, "chat", page{Layout: layout(req, "Conversación", "/chat", "/")})
+	})
+	mux.HandleFunc("GET /chat/events", func(w http.ResponseWriter, req *http.Request) {
+		fl, ok := w.(http.Flusher)
+		if !ok {
+			http.Error(w, "no streaming", 500)
+			return
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("X-Accel-Buffering", "no")
+		c := make(chan string, 64)
+		chatMu.Lock()
+		chatSubs[c] = true
+		chatMu.Unlock()
+		defer func() { chatMu.Lock(); delete(chatSubs, c); chatMu.Unlock() }()
+		io.WriteString(w, ": hi\n\n")
+		fl.Flush()
+		for {
+			select {
+			case <-req.Context().Done():
+				return
+			case m := <-c:
+				io.WriteString(w, m)
+				fl.Flush()
+			}
+		}
+	})
+	mux.HandleFunc("POST /chat/send", func(w http.ResponseWriter, req *http.Request) {
+		text := strings.TrimSpace(req.PostFormValue("text"))
+		chatMu.Lock()
+		chatSent = append(chatSent, text)
+		chatN++
+		id := fmt.Sprintf("r%d", chatN)
+		chatMu.Unlock()
+		if text == "" || text == "falla" {
+			writeJSON(w, 500, map[string]any{"ok": false, "error": "no se pudo"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+		go func() {
+			time.Sleep(150 * time.Millisecond)
+			chatPush("typing", map[string]any{"on": true})
+			time.Sleep(750 * time.Millisecond)
+			for _, wd := range strings.SplitAfter("Perfecto, queda así. Te aviso cuando esté listo.", " ") {
+				chatPush("delta", map[string]any{"id": id, "text": wd})
+				time.Sleep(80 * time.Millisecond)
+			}
+			chatPush("done", map[string]any{"id": id})
+			chatPush("item", map[string]any{"id": "c1", "html": `<li class="ui-msg" id="c1"><div class="ui-chat-card"><div class="ui-chat-card-head"><span class="ui-chat-card-title">Buscar hotel en Lisboa</span><span class="badge ok">Hecha</span></div><span class="ui-chat-card-sub">Tres opciones encontradas</span></div></li>`})
+		}()
+	})
+	mux.HandleFunc("GET /chat/_sent", func(w http.ResponseWriter, req *http.Request) {
+		chatMu.Lock()
+		defer chatMu.Unlock()
+		writeJSON(w, 200, chatSent)
+	})
+	mux.HandleFunc("POST /chat/_fail", func(w http.ResponseWriter, req *http.Request) { // for check.mjs: a fail event
+		chatPush("typing", map[string]any{"on": true})
+		chatPush("fail", map[string]any{"text": "El asistente no respondió"})
+		w.WriteHeader(http.StatusNoContent)
+	})
 	addr := flag.String("addr", "127.0.0.1:8099", "listen address")
 	flag.Parse()
 	// The same demo under a path prefix, as tailscale serve mounts the Mac
