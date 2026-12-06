@@ -42,7 +42,7 @@ func TestChatThread(t *testing.T) {
 		"typing: ['Typing…', 'Escribiendo…']",
 		"function L() { return root.querySelector('.ui-chat-log'); }", // v0.9.1: a swapped log keeps working
 		"var old = (id && document.getElementById(id)) || (li.id && document.getElementById(li.id));",
-		"history.scrollRestoration = 'manual'", // v0.9.2: a reload lands at the end
+		"history.scrollRestoration = 'manual'",            // v0.9.2: a reload lands at the end
 		"old.replaceWith(li);\n        if (end) toEnd();", // v0.9.2: a taller replaced row keeps the end in view
 	} {
 		if !strings.Contains(j, want) {
