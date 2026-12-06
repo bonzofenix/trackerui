@@ -40,6 +40,8 @@ func TestChatThread(t *testing.T) {
 		"c.uiChat.close();", // a chat swapped out by refresh closes its stream
 		"api.chat = Chat;",
 		"typing: ['Typing…', 'Escribiendo…']",
+		"function L() { return root.querySelector('.ui-chat-log'); }", // v0.9.1: a swapped log keeps working
+		"var old = (id && document.getElementById(id)) || (li.id && document.getElementById(li.id));",
 	} {
 		if !strings.Contains(j, want) {
 			t.Errorf("ui.js lacks %s", want)

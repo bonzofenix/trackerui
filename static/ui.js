@@ -1520,19 +1520,21 @@
   function Chat(root) {
     if (root.uiChat) return root.uiChat;
     chats.push(root);
-    var log = root.querySelector('.ui-chat-log');
+    // The log is looked up each time: trackerui.refresh may swap it (an
+    // [data-ui-refresh][id] log) under a chat whose stream stays open.
+    function L() { return root.querySelector('.ui-chat-log'); }
     var form = root.querySelector('form.ui-chat-composer');
     var source = null, lost = false;
 
     function fire(name, detail) { root.dispatchEvent(new CustomEvent(name, {bubbles: true, detail: detail})); }
 
-    function typingRow() { return log.querySelector('[data-ui-typing]'); }
+    function typingRow() { return L().querySelector('[data-ui-typing]'); }
 
     // put adds a row before the typing row, keeping the end in view when the
     // reader was there (or when it is their own message).
     function put(li, mine) {
       var end = mine || atEnd(), t = typingRow();
-      if (t && li !== t) log.insertBefore(li, t); else log.appendChild(li);
+      if (t && li !== t) L().insertBefore(li, t); else L().appendChild(li);
       if (end) toEnd();
       return li;
     }
@@ -1576,15 +1578,17 @@
       tpl.innerHTML = String(html || '').trim();
       var li = tpl.content.firstElementChild;
       if (!li) return null;
-      if (id && !li.id) li.id = id;
-      var old = li.id && document.getElementById(li.id);
-      if (old && log.contains(old)) { old.replaceWith(li); return li; }
+      // in place of #id (the row may carry another id: a streamed message
+      // replaced by the saved one), else of the row with its own id, else appended
+      var old = (id && document.getElementById(id)) || (li.id && document.getElementById(li.id));
+      if (!li.id && id) li.id = id;
+      if (old && L().contains(old)) { old.replaceWith(li); return li; }
       return put(li);
     }
 
     function delta(id, text) {
       var li = id && document.getElementById(id);
-      if (!li || !log.contains(li)) li = add({id: id, who: root.getAttribute('data-ui-chat-who') || ''});
+      if (!li || !L().contains(li)) li = add({id: id, who: root.getAttribute('data-ui-chat-who') || ''});
       li.classList.add('ui-msg-streaming');
       var end = atEnd();
       typing(false);
@@ -1620,7 +1624,7 @@
       source.addEventListener('fail', function (e) {
         var d = data(e);
         typing(false);
-        log.querySelectorAll('.ui-msg.ui-msg-streaming').forEach(function (m) { m.classList.remove('ui-msg-streaming'); });
+        L().querySelectorAll('.ui-msg.ui-msg-streaming').forEach(function (m) { m.classList.remove('ui-msg-streaming'); });
         if (d.text) sys(d.text);
         fire('ui:chat', {type: 'fail', data: d});
       });
