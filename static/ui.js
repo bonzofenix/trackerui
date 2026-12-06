@@ -1582,7 +1582,14 @@
       // replaced by the saved one), else of the row with its own id, else appended
       var old = (id && document.getElementById(id)) || (li.id && document.getElementById(li.id));
       if (!li.id && id) li.id = id;
-      if (old && L().contains(old)) { old.replaceWith(li); return li; }
+      if (old && L().contains(old)) {
+        // a replaced row may be taller (the saved answer with its draft or card):
+        // the reader at the end stays there (v0.9.2)
+        var end = atEnd();
+        old.replaceWith(li);
+        if (end) toEnd();
+        return li;
+      }
       return put(li);
     }
 
@@ -1711,6 +1718,9 @@
 
     if (root.getAttribute('data-ui-chat-stream')) stream(root.getAttribute('data-ui-chat-stream'));
     if (!location.hash) {
+      // a reload lands at the end too: the browser would put back the old
+      // scroll position, which is short of the rows that came since (v0.9.2)
+      if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
       toEnd();
       // fonts and pictures that arrive later grow the page: still at the end once it has loaded
       if (document.readyState !== 'complete') window.addEventListener('load', toEnd);

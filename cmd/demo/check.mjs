@@ -702,6 +702,19 @@ check('chat: after the log was swapped, the sent text and the streamed answer la
 check('chat: item(id, html) puts a row with another id in place of #id', await ev(`(()=>{const c=trackerui.chat(document.querySelector('[data-ui-chat]'));const i=[...document.querySelectorAll('.ui-chat-log > li')].indexOf(document.getElementById('m2'));c.item('m2','<li class="ui-msg" id="m2b"><div class="ui-msg-bubble"><div class="ui-msg-text">guardado</div></div></li>');return [!!document.getElementById('m2'), [...document.querySelectorAll('.ui-chat-log > li')].indexOf(document.getElementById('m2b'))===i]})()`), [false, true]);
 await desk();
 
+// -- v0.9.2: a row replaced by a taller one keeps the reader at the end; a reload lands at the end of the thread,
+// not where the browser would put the page back (short of the rows that came since)
+await phone();
+await nav('http://127.0.0.1:8199/chat'); await sleep(400);
+const atEndJS = `(()=>{const s=document.scrollingElement;return s.scrollHeight - s.scrollTop - s.clientHeight < 4})()`;
+await ev(`(()=>{const c=trackerui.chat(document.querySelector('[data-ui-chat]'));c.add({id:'tall',who:'Asistente',text:'corto'});window.scrollTo(0, document.scrollingElement.scrollHeight);
+  c.item('tall','<li class="ui-msg" id="tall"><div class="ui-msg-bubble" style="height:600px"><div class="ui-msg-text">largo</div></div></li>')})()`); await sleep(100);
+check('chat: a taller row put in place of the last one keeps the end in view', await ev(atEndJS), true);
+await ev(`window.scrollTo(0, 120)`); await sleep(100);
+await send('Page.reload', {}); await sleep(1200);
+check('chat: after a reload the page is at the end', await ev(atEndJS), true);
+await desk();
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);
