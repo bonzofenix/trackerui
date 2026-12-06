@@ -316,13 +316,21 @@ summary:focus-visible,
   transition: color 160ms ease, background 160ms ease;
 }
 .topbar nav a:hover,
-.topbar nav a[aria-current="page"] { color: var(--text); background: var(--surface-2); }
+.topbar nav a[aria-current="page"],
+.topbar nav a[aria-current="true"] { color: var(--text); background: var(--surface-2); }
 
 /* Icon nav (tangotracker's): a NavItem with an Icon is that icon, its label
  * the aria-label and the tooltip. Icons only, on a phone and a desktop. */
 .topbar nav a.ui-nav-icon { display: inline-flex; align-items: center; justify-content: center;
   min-width: 44px; min-height: 40px; padding: var(--s1); }
-.topbar nav a.ui-nav-icon[aria-current="page"] { color: var(--violet-bright); }
+.topbar nav a.ui-nav-icon[aria-current="page"],
+.topbar nav a.ui-nav-icon[aria-current="true"] { color: var(--violet-bright); }
+/* NavMode "icons": icon and label on a desktop; the label steps aside on a phone. */
+.topbar nav a.ui-nav-both { gap: var(--s2); padding: var(--s1) var(--s2); }
+.ui-nav-label { white-space: nowrap; }
+/* NavMode "wrap": the nav is not a scroller; it wraps where it stands, and drops
+ * to a row of its own on a phone. Nothing is hidden or faded. */
+.ui-nav-wrap nav { flex-wrap: wrap; overflow: visible; row-gap: 0; }
 /* The wordmark's initials ("TT"), shown in its place on a phone when the nav
  * is icons; the full wordmark stays the link's accessible name. */
 .ui-brand-short { display: none; }
@@ -645,6 +653,8 @@ tbody tr:last-child td { border-bottom: none; }
 .btn-icon:disabled { opacity: 0.4; cursor: default; background: transparent; }
 /* A toggle icon (pin, on Kindle, favourite): aria-pressed carries the state. */
 .btn-icon[aria-pressed="true"] { color: var(--violet-bright); }
+/* A toggle drawn as a solid glyph when on (a heart, a star): class "ui-fill" on the button. */
+.btn-icon.ui-fill[aria-pressed="true"] > svg { fill: currentColor; }
 
 /* The way back is always on screen: a home-screen app has no browser back. */
 .topbar .topbar-back {
@@ -723,6 +733,21 @@ tbody tr:last-child td { border-bottom: none; }
   border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg);
   transition: transform 120ms ease; }
 .ui-menu[open] > summary:not(.btn-icon)::after { margin-top: 3px; transform: rotate(-135deg); }
+
+/* ---- Collapsible section (details.ui-disclosure) ------------------------ */
+
+/* <details class="ui-disclosure"><summary>Lunes <span class="ui-count">3</span></summary>…</details>.
+ * One chevron, a 44px summary, no script (the browser keeps it open or shut). */
+.ui-disclosure { border-bottom: 1px solid var(--border); }
+.ui-disclosure > summary { display: flex; align-items: center; gap: var(--s3); min-height: 44px; cursor: pointer;
+  font-weight: 600; list-style: none; }
+.ui-disclosure > summary::-webkit-details-marker { display: none; }
+.ui-disclosure > summary::after { content: ""; flex: none; margin-left: auto; width: 8px; height: 8px;
+  border-right: 2px solid var(--faint); border-bottom: 2px solid var(--faint); transform: rotate(45deg);
+  transition: transform 120ms ease; }
+.ui-disclosure[open] > summary::after { transform: rotate(-135deg); }
+.ui-disclosure > summary:hover { color: var(--violet-bright); }
+.ui-disclosure > :not(summary) { padding-bottom: var(--s3); }
 
 /* ---- CRUD: list ------------------------------------------------------- */
 
@@ -952,6 +977,107 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
   .ui-deck-info { left: calc(100% + var(--s4)); right: auto; top: 0; bottom: auto; width: 300px; max-height: 100%; }
 }
 
+/* ---- Row that opens in place (data-ui-expand) -------------------------- */
+
+/* The row is the target: the whole of it is a tap, the open one grows a panel
+ * the page's width under it. A row's own buttons and links keep their taps. */
+[data-ui-expand] > .ui-item { position: relative; cursor: pointer; }
+[data-ui-expand] > .ui-item.ui-open { flex-wrap: wrap; background: var(--surface-2); }
+.ui-item-panel { flex: 0 0 100%; min-width: 0; max-width: 100%; padding: var(--s1) 0 0; cursor: default; }
+/* A chevron in the row's end (class ui-chevron on an icon) turns down while it is open. */
+.ui-chevron { color: var(--faint); transition: transform 150ms; }
+.ui-open .ui-chevron { transform: rotate(90deg); }
+
+/* Loading shimmer: any empty block that is waiting for its content (give it a
+ * height). The reduced-motion rule below stills it. */
+.ui-skeleton { border-radius: var(--radius);
+  background: linear-gradient(90deg, transparent, var(--surface-3), transparent) 0 0 / 200% 100%;
+  animation: ui-shimmer 1.2s linear infinite; }
+.ui-item-panel.ui-skeleton { min-height: 120px; }
+@keyframes ui-shimmer { to { background-position: -200% 0; } }
+
+/* ---- Media card (ui-media-card) ---------------------------------------- */
+
+/* A card of a media grid: <div class="grid"> of article.tile.ui-card-media. The
+ * thumbnail has a fixed ratio (--ratio, 16/9 by default) so a grid does not
+ * jump as images load; the title is two lines at most; badges and buttons sit
+ * on the image. */
+.ui-card-media { position: relative; }
+.ui-card-media .ui-thumb { position: relative; aspect-ratio: var(--ratio, 16/9); background: var(--surface-2); overflow: hidden; }
+.ui-thumb-link { position: absolute; inset: 0; display: block; }
+.ui-thumb-link img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ui-card-body { padding: var(--s2) var(--s3) var(--s3); }
+.ui-card-title { display: -webkit-box; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+a.ui-card-title:hover { color: var(--violet-bright); }
+.ui-card-meta { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+/* Two lines, then an ellipsis. On a row title (ui-item-title, one line by default) it lets the title wrap. */
+.ui-clamp-2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; white-space: normal; }
+
+/* Badges on the image: a dark glass so a light thumbnail does not lose them. */
+.ui-badges { position: absolute; left: var(--s2); bottom: var(--s2); display: flex; gap: var(--s1);
+  flex-wrap: wrap; max-width: calc(100% - var(--s4)); pointer-events: none; }
+.ui-badges-end { left: auto; right: var(--s2); }
+.ui-badges .badge { background: rgba(11, 11, 18, 0.78); color: var(--text); backdrop-filter: blur(4px); }
+.ui-badges .badge.accent { color: var(--violet-bright); }
+.ui-badges .badge.ok { color: var(--ok); }
+.ui-badges .badge.warn { color: var(--warn); }
+.ui-badges .badge.danger { color: var(--danger); }
+
+/* Buttons over the image, top right (top left with .ui-overlay-start): a heart, a like.
+ * 36px to look at, 44px to hit on a touch screen. aria-pressed draws it on. */
+.ui-overlay { position: absolute; top: var(--s2); right: var(--s2); display: flex; gap: var(--s1); z-index: 1; }
+.ui-overlay-start { right: auto; left: var(--s2); }
+.ui-overlay form { display: contents; }
+.ui-overlay-btn { position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(11, 11, 18, 0.62); color: var(--text); backdrop-filter: blur(4px);
+  transition: background 140ms ease, color 140ms ease; }
+.ui-overlay-btn > svg { width: 18px; height: 18px; flex: none; }
+.ui-overlay-btn:hover { background: rgba(11, 11, 18, 0.88); }
+.ui-overlay-btn[aria-pressed="true"] { color: var(--violet-bright); }
+.ui-overlay-btn[aria-pressed="true"] > svg { fill: currentColor; }
+.ui-overlay-btn.ui-pink[aria-pressed="true"] { color: var(--pink); }
+.ui-overlay-btn:disabled { opacity: 0.5; cursor: default; }
+
+/* ---- Progress bar, stat grid, small charts ------------------------------ */
+
+/* <div class="ui-bar"><i style="width:40%"></i></div>, or {{bar 40 100 "ok"}}. Several <i> are
+ * segments side by side. Tones on the <i>: ok, warn, danger, idle. */
+.ui-bar { display: flex; gap: 1px; height: 8px; overflow: hidden; background: var(--surface-3);
+  border-radius: var(--radius-pill); }
+.ui-bar-lg { height: 12px; }
+.ui-bar > i { display: block; height: 100%; flex: none; max-width: 100%; background: var(--violet);
+  transition: width 300ms ease; }
+.ui-bar > i.ok { background: var(--ok); }
+.ui-bar > i.warn { background: var(--warn); }
+.ui-bar > i.danger { background: var(--danger); }
+.ui-bar > i.idle { background: var(--faint); }
+
+/* A grid of .stat tiles: <div class="ui-stats"><div class="stat"><div class="v">42<small>%</small></div>
+ * <div class="l">Humedad</div><em>hace 3 h</em></div>…</div>. small = the unit, em = a note under it. */
+.ui-stats { display: grid; gap: var(--s2); grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); margin: var(--s3) 0; }
+.stat .v small { margin-left: 2px; font-size: 0.6em; font-weight: 600; color: var(--muted); }
+.stat em { display: block; margin-top: 2px; font-style: normal; font-size: 0.75rem; color: var(--muted); }
+
+/* Server-drawn SVG charts (ui.Chart, ui.Sparkline): the colours are the --chart-* tokens, and the
+ * strokes keep their width as the svg scales to its box. 520px at most: the axis text scales with
+ * the drawing, so a chart stretched across a desktop would shout. */
+.ui-chart { display: block; width: 100%; max-width: 520px; height: auto; overflow: visible; }
+.ui-chart:not(.ui-spark) { margin: var(--s3) 0; }
+.ui-spark { display: inline-block; width: 120px; max-width: 100%; vertical-align: middle; }
+.ui-chart .ui-c1 { --c: var(--chart-1); } .ui-chart .ui-c2 { --c: var(--chart-2); }
+.ui-chart .ui-c3 { --c: var(--chart-3); } .ui-chart .ui-c4 { --c: var(--chart-4); }
+.ui-chart .ui-c5 { --c: var(--chart-5); } .ui-chart .ui-c6 { --c: var(--chart-6); }
+.ui-chart-line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
+  vector-effect: non-scaling-stroke; }
+.ui-chart-area { fill: var(--c); fill-opacity: 0.14; stroke: none; }
+.ui-chart-dot, .ui-chart-bar { fill: var(--c); }
+.ui-chart-grid { stroke: var(--chart-grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.ui-chart-threshold { stroke: var(--chart-threshold); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.ui-chart-axis { fill: var(--muted); font: 10px var(--font-body, sans-serif); }
+
 /* ---- Sheet ------------------------------------------------------------ */
 
 /* <dialog class="sheet">: a bottom sheet on a phone, a side panel on a wide
@@ -1087,22 +1213,34 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
    * in its place on a detail page, both lead up), 34px icons, a tighter bar,
    * so six icons, the search magnifier and ☰ fit at 390px, with a 44px back
    * arrow on a touch screen too. */
-  .topbar.ui-nav-icons { gap: var(--s2); padding-left: var(--s2); padding-right: var(--s2); }
-  .ui-nav-icons nav { gap: 2px; -webkit-mask-image: none; mask-image: none; }
-  .topbar.ui-nav-icons nav a.ui-nav-icon { min-width: 34px; min-height: 44px; padding: var(--s1) 0; }
-  /* The initials are still the way home: a 44px-tall target. */
-  .ui-nav-icons .brand { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 44px; }
-  .ui-nav-icons .ui-brand-full { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+  .topbar.ui-nav-icons, .topbar.ui-nav-phone-icons { gap: var(--s2); padding-left: var(--s2); padding-right: var(--s2); }
+  .ui-nav-icons nav, .ui-nav-phone-icons nav { gap: 2px; -webkit-mask-image: none; mask-image: none; }
+  .topbar.ui-nav-icons nav a.ui-nav-icon,
+  .topbar.ui-nav-phone-icons nav a.ui-nav-icon { min-width: 34px; min-height: 44px; padding: var(--s1) 0; }
+  /* NavMode "icons": the label is still the link's name, only not drawn. */
+  .ui-nav-phone-icons .ui-nav-label { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
     overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
-  .ui-nav-icons .ui-brand-short { display: inline; }
-  .ui-nav-icons .topbar-back { margin-right: 0; }
-  .ui-nav-icons .topbar-back + .brand { display: none; }
-  .ui-nav-icons .slot { gap: var(--s2); flex: none; }
+  /* A short brand ("TT": the initials, or Brand.Short): the wordmark steps
+   * aside, and the short one is still the way home, a 44px-tall target. */
+  .ui-nav-icons .brand, .ui-has-short .brand, .ui-nav-phone-icons .brand { display: inline-flex; align-items: center; justify-content: center; min-width: 32px; min-height: 44px; }
+  .ui-nav-icons .ui-brand-full, .ui-has-short .ui-brand-full, .ui-nav-phone-icons .ui-brand-full { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+    overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .ui-nav-icons .ui-brand-short, .ui-has-short .ui-brand-short, .ui-nav-phone-icons .ui-brand-short { display: inline; }
+  .ui-nav-icons .topbar-back, .ui-has-short .topbar-back, .ui-nav-phone-icons .topbar-back { margin-right: 0; }
+  .ui-nav-icons .topbar-back + .brand, .ui-has-short .topbar-back + .brand, .ui-nav-phone-icons .topbar-back + .brand { display: none; }
+  .ui-nav-icons .slot, .ui-nav-phone-icons .slot { gap: var(--s2); flex: none; }
+
+  /* NavMode "wrap": brand, search and menu on the first row, every tab on the
+   * second, as wide as the bar. */
+  .topbar.ui-nav-wrap { flex-wrap: wrap; row-gap: 0; }
+  .ui-nav-wrap nav { order: 5; flex: 1 0 100%; -webkit-mask-image: none; mask-image: none; }
+  .ui-nav-wrap .ui-search-top:focus-within { inset: var(--s2) var(--s3) auto; bottom: auto; }
 }
 
 /* Touch targets: 44px on coarse pointers only, so desktop density is kept. */
 @media (pointer: coarse) {
   .btn-del { min-height: 44px; min-width: 44px; }
+  .ui-overlay-btn::after { content: ""; position: absolute; inset: -4px; }
   /* .btn-sm stays 32px tall; its tap area grows to 44px (7px past the 30px
    * padding box, above and below). */
   .btn-sm { position: relative; }

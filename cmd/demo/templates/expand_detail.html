@@ -1,0 +1,7 @@
+{{define "content"}}
+<div class="ui-head"><h1>{{.Item.Title}}</h1></div>
+{{if ne .Item.ID 6}}<div data-demo-detail>
+  <p class="muted">Detalle de {{.Item.Title}}.</p>
+  <button class="btn btn-sm" type="button" data-demo-inner>Dentro</button>
+</div>{{end}}
+{{end}}

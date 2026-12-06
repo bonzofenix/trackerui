@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -44,6 +45,17 @@ type page struct {
 	Icons  []string
 	SignIn ui.SignIn
 	Access ui.Access
+	Likes  []like
+	Liked  int
+	Log    []string
+	Cards  []ui.MediaCard
+	Charts []ui.Chart
+}
+
+type like struct {
+	ID   string
+	Name string
+	On   bool
 }
 
 const perPage = 12
@@ -60,6 +72,16 @@ var all = func() []item {
 // nav is text, or icons (tangotracker's) once a page was opened with
 // ?nav=icons (a cookie keeps it; ?nav=text goes back).
 func nav(r *http.Request, cur string) []ui.NavItem {
+	if navMode(r) != "" { // ?navmode=: every item keeps its icon, the layout's NavMode decides what is drawn
+		n := []ui.NavItem{{Label: "Lista", Href: "/", Icon: "list"}, {Label: "Repasar", Href: "/triage", Icon: "select"},
+			{Label: "Fotos", Href: "/deck", Icon: "heart"}, {Label: "Galería", Href: "/gallery", Icon: "grid"},
+			{Label: "Historial", Href: "/kit?h", Icon: "history"}, {Label: "Kit", Href: "/kit", Icon: "library"},
+			{Label: "Acceso", Href: "/tokens", Icon: "key"}}
+		for i := range n {
+			n[i].Current = n[i].Href == cur
+		}
+		return n
+	}
 	n := []ui.NavItem{{Label: "Lista", Href: "/", Icon: "list"}, {Label: "Repasar", Href: "/triage", Icon: "select"},
 		{Label: "Fotos", Href: "/deck", Icon: "heart"}, {Label: "Galería", Href: "/gallery", Icon: "grid"},
 		{Label: "Historial", Href: "/kit?h", Icon: "history"}, {Label: "Kit", Href: "/kit", Icon: "library"}}
@@ -79,11 +101,26 @@ func nav(r *http.Request, cur string) []ui.NavItem {
 	return n
 }
 
+// navMode is ?navmode= (or its cookie): scroll, wrap or icons -> Layout.NavMode; "none" goes back to the v0.6 nav.
+func navMode(r *http.Request) string {
+	v := r.URL.Query().Get("navmode")
+	if c, err := r.Cookie("navmode"); err == nil && v == "" {
+		v = c.Value
+	}
+	if v == "none" {
+		return ""
+	}
+	return v
+}
+
 // navCookie remembers ?nav= for the pages after it.
 func navCookie(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if v := r.URL.Query().Get("nav"); v != "" {
 			http.SetCookie(w, &http.Cookie{Name: "nav", Value: v, Path: "/"})
+		}
+		if v := r.URL.Query().Get("navmode"); v != "" {
+			http.SetCookie(w, &http.Cookie{Name: "navmode", Value: v, Path: "/"})
 		}
 		next.ServeHTTP(w, r)
 	})
@@ -92,10 +129,20 @@ func navCookie(next http.Handler) http.Handler {
 // layout puts the search box and the account menu on every page; the photo
 // deck drops the search (a page that is all card, like a player).
 func layout(r *http.Request, title, cur, back string) ui.Layout {
-	return ui.Layout{Title: title, Brand: ui.Brand{Prefix: "DEMO", Suffix: "TRACKER", Href: "/"},
+	l := ui.Layout{Title: title, Brand: ui.Brand{Prefix: "DEMO", Suffix: "TRACKER", Href: "/"},
 		Nav: nav(r, cur), Back: back, Search: &ui.Search{Action: "/", Placeholder: "Buscar cosas…"}, Lang: "es",
 		Account: &ui.Account{Email: "alan@example.com", Logout: "/logout",
 			Links: []ui.NavItem{{Label: "Acceso y tokens", Href: "/tokens", Current: cur == "/tokens"}}}}
+	if r.URL.Query().Get("lang") == "en" { // the script's own words follow <html lang>
+		l.Lang = "en"
+	}
+	if m := navMode(r); m != "" {
+		l.NavMode = m
+		if r.URL.Query().Get("short") != "" || m == "wrap" {
+			l.Brand.Short = "DT"
+		}
+	}
+	return l
 }
 
 // signedOut is the sign-in page's layout: no nav, search or account.
@@ -352,6 +399,151 @@ func main() {
 	})
 	mux.HandleFunc("GET /kit", func(w http.ResponseWriter, req *http.Request) {
 		show(w, "kit", page{Layout: layout(req, "Kit", "/kit", ""), Icons: ui.IconNames()})
+	})
+	// The fetch page: three likes (the third one always fails) and a log the
+	// forms add to; kept in memory like the rest of the demo.
+	var fmu sync.Mutex
+	likes := []like{{"a", "Primera", false}, {"b", "Segunda", true}, {"c", "Tercera (el servidor dice que no)", false}}
+	flog := []string{"Entrada 1"}
+	oks := 0 // POST /fetch/ok, counted: the confirm check reads it
+	mux.HandleFunc("GET /fetch", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		defer fmu.Unlock()
+		n := 0
+		for _, l := range likes {
+			if l.On {
+				n++
+			}
+		}
+		show(w, "fetch", page{Layout: layout(req, "Fetch", "/fetch", ""), Likes: append([]like(nil), likes...), Liked: n, Log: append([]string(nil), flog...)})
+	})
+	mux.HandleFunc("POST /fetch/like/{id}", func(w http.ResponseWriter, req *http.Request) {
+		time.Sleep(400 * time.Millisecond)
+		if req.PathValue("id") == "c" {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "errors": []string{"No se puede dar like a la tercera"}})
+			return
+		}
+		fmu.Lock()
+		defer fmu.Unlock()
+		on := false
+		for i := range likes {
+			if likes[i].ID == req.PathValue("id") {
+				likes[i].On = req.PostFormValue("on") == "1"
+				on = likes[i].On
+			}
+		}
+		writeJSON(w, 200, map[string]any{"liked": on})
+	})
+	mux.HandleFunc("POST /fetch/add", func(w http.ResponseWriter, req *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		fmu.Lock()
+		flog = append(flog, fmt.Sprintf("Entrada %d", len(flog)+1))
+		fmu.Unlock()
+		http.Redirect(w, req, "/fetch", http.StatusSeeOther) // the no-script path; fetch follows it and gets the page
+	})
+	mux.HandleFunc("POST /fetch/ping", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		flog = append(flog, fmt.Sprintf("Ping %d", len(flog)+1))
+		fmu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /fetch/ok", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		oks++
+		fmu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /fetch/_reset", func(w http.ResponseWriter, req *http.Request) { // for check.mjs
+		fmu.Lock()
+		likes = []like{{"a", "Primera", false}, {"b", "Segunda", true}, {"c", "Tercera (el servidor dice que no)", false}}
+		flog = []string{"Entrada 1"}
+		fmu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /fetch/_oks", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		defer fmu.Unlock()
+		writeJSON(w, 200, oks)
+	})
+	// The media page: eight cards, a heart on each (the third is refused).
+	hearted := map[int]bool{2: true}
+	mux.HandleFunc("GET /media", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		defer fmu.Unlock()
+		var cards []ui.MediaCard
+		n := 0
+		for i := 1; i <= 8; i++ {
+			c := ui.MediaCard{ID: strconv.Itoa(i), Href: "/items/" + strconv.Itoa(i), Thumb: "/img/" + strconv.Itoa(i),
+				Title: all[i-1].Title, Meta: all[i-1].Meta,
+				Overlays: []ui.Overlay{{Icon: "heart", Label: "Favorito", LabelOn: "Quitar de favoritos", Action: "/media/heart/" + strconv.Itoa(i),
+					Toggle: true, Pressed: hearted[i], Field: "on", Key: "hearted", Tone: "pink", CountSel: "#hearts"}}}
+			if hearted[i] {
+				n++
+			}
+			switch i {
+			case 1:
+				c.Hover = "/img/1"
+				c.Badges = []ui.Badge{{Text: "Nuevo", Tone: "accent"}, {Text: "3:42", End: true}}
+			case 2:
+				c.Title = "Un título de vídeo largo que no cabe en una sola línea y se corta en la segunda con puntos suspensivos"
+				c.Badges = []ui.Badge{{Text: "Listo", Tone: "ok"}}
+			case 4:
+				c.Ratio = "1/1"
+				c.Thumb = ""
+				c.Overlays = append(c.Overlays, ui.Overlay{Icon: "download", Label: "Descargar", Href: "/img/4", Start: true})
+			}
+			cards = append(cards, c)
+		}
+		show(w, "media", page{Layout: layout(req, "Medios", "/media", ""), Cards: cards, Liked: n})
+	})
+	mux.HandleFunc("POST /media/heart/{id}", func(w http.ResponseWriter, req *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		id, _ := strconv.Atoi(req.PathValue("id"))
+		if id == 3 {
+			writeJSON(w, http.StatusConflict, map[string]any{"errors": []string{"No se pudo guardar el favorito"}})
+			return
+		}
+		fmu.Lock()
+		hearted[id] = req.PostFormValue("on") == "1"
+		on := hearted[id]
+		fmu.Unlock()
+		writeJSON(w, 200, map[string]any{"hearted": on})
+	})
+	mux.HandleFunc("POST /media/_reset", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		hearted = map[int]bool{2: true}
+		fmu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, req *http.Request) {
+		nan := math.NaN()
+		thr := 30.0
+		lo, hi := 0.0, 100.0
+		charts := []ui.Chart{
+			{Series: []ui.Series{{Values: []float64{12, 14, 13, 18, 17, 22, 21, 26}}}, Bare: true},
+			{Series: []ui.Series{{Name: "Humedad", Values: []float64{62, 58, 51, 44, nan, 71, 68, 60, 52, 41, 33, 27}},
+				{Name: "Luz", Values: []float64{40, 44, 38, 50, 52, 49, 41, 45, 47, 50, 36, 39}}},
+				Labels: []string{"1 dic", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12 dic"}, Unit: "%", Min: &lo, Max: &hi, Threshold: &thr, Label: "Humedad y luz, diciembre"},
+			{Series: []ui.Series{{Name: "Peso", Values: []float64{74.2, 74.0, 73.8, 74.1, 73.6, 73.4, 73.5}}}, Kind: "area",
+				Labels: []string{"L", "M", "X", "J", "V", "S", "D"}, Unit: " kg"},
+			{Series: []ui.Series{{Name: "Kcal", Values: []float64{1800, 2100, 1650, 2300, 1900}}, {Name: "Objetivo", Values: []float64{2000, 2000, 2000, 2000, 2000}, Tone: 3}}, Kind: "bars",
+				Labels: []string{"L", "M", "X", "J", "V"}},
+		}
+		show(w, "stats", page{Layout: layout(req, "Cifras", "/stats", ""), Charts: charts})
+	})
+	mux.HandleFunc("GET /expand", func(w http.ResponseWriter, req *http.Request) {
+		show(w, "expand", page{Layout: layout(req, "Filas", "/expand", ""), Items: all[:8]})
+	})
+	mux.HandleFunc("GET /expand/{id}", func(w http.ResponseWriter, req *http.Request) {
+		id, _ := strconv.Atoi(req.PathValue("id"))
+		if id < 1 || id > 8 {
+			http.NotFound(w, req)
+			return
+		}
+		if id == 3 {
+			time.Sleep(600 * time.Millisecond) // long enough to see the shimmer
+		}
+		show(w, "expand_detail", page{Layout: layout(req, all[id-1].Title, "/expand", "/expand"), Item: all[id-1]})
 	})
 	mux.HandleFunc("GET /items/{id}", func(w http.ResponseWriter, req *http.Request) {
 		id, _ := strconv.Atoi(req.PathValue("id"))

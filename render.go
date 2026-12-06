@@ -108,6 +108,8 @@ var builtins = template.FuncMap{
 	"ratio":        Ratio,
 	"uiText":       Text,
 	"uiDate":       ShortDate,
+	"bar":          Bar,
+	"sparkline":    Sparkline,
 }
 
 // HumanSize formats a byte count in SI units, as file sizes are quoted on

@@ -1,0 +1,4 @@
+{{define "content"}}
+<div class="ui-head"><h1>Tarjetas de medios</h1><span class="ui-count" id="hearts">{{.Liked}}</span></div>
+<div class="grid" id="cards">{{range .Cards}}{{template "ui-media-card" .}}{{end}}</div>
+{{end}}

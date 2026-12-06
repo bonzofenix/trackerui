@@ -33,6 +33,10 @@
 //   [data-ui-copy=SEL]         copies SEL's text (or value) to the clipboard;
 //   [data-ui-copy-text=TEXT]   copies TEXT. The button says "Copiado" for a moment.
 //   [data-ui-passkey]          loads ui-passkey.js from next to this file (the ceremony)
+//   ul[data-ui-expand=SEL]     a tap on a row opens its detail page's SEL in the row (?open=ID); ui:expanded / ui:collapsed
+//   form[data-ui-fetch]        posted with fetch: toggles (aria-pressed) that flip at once and roll back, parts of the
+//                           page swapped from the response (data-ui-refresh), data-ui-busy; ui:posted / ui:postfailed
+//   [data-ui-hover]            on a card: ui:previewstart / ui:previewend on its .ui-thumb while a mouse rests on it
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -54,6 +58,19 @@
     var l = el && el.closest ? el.closest('[lang]') : document.documentElement;
     return !!l && /^es/i.test(l.getAttribute('lang') || '');
   }
+
+  // W is a word this script says itself, in the page's language: English unless
+  // <html lang> (Layout.Lang) says Spanish. el picks the nearest [lang].
+  var WORDS = {
+    undo: ['Undo', 'Deshacer'], close: ['Close', 'Cerrar'],
+    loadMore: ['Could not load more · ', 'No se pudo cargar más · '], retry: ['retry', 'reintentar'],
+    loadFail: ['Could not load', 'No se pudo cargar'],
+    deckFail: ['Could not save. Try again.', 'No se pudo guardar. Probá de nuevo.'],
+    undoFail: ['Could not undo', 'No se pudo deshacer'], noUndo: ['This cannot be undone', 'Esta acción no se puede deshacer'],
+    moveFail: ['Could not move', 'No se pudo mover'], saveFail: ['Could not save', 'No se pudo guardar'],
+    sure: ['Are you sure?', '¿Seguro?'], copied: ['Copied', 'Copiado'], selected: ['Selected: copy it', 'Seleccionado: copialo'], copyFail: ['Could not copy', 'No se pudo copiar']
+  };
+  function W(key, el) { return WORDS[key][es(el) ? 1 : 0]; }
 
   function modalOpen() {
     return !!document.querySelector('dialog[open]');
@@ -85,7 +102,7 @@
     if (opts.undo) {
       var b = document.createElement('button');
       b.type = 'button';
-      b.textContent = opts.undoLabel || 'Deshacer';
+      b.textContent = opts.undoLabel || W('undo');
       b.addEventListener('click', function () { close(); opts.undo(); });
       el.appendChild(b);
     }
@@ -305,11 +322,10 @@
       if (!src) return;
       text = ('value' in src && /^(INPUT|TEXTAREA)$/.test(src.tagName) ? src.value : src.textContent).trim();
     }
-    var sp = es(btn);
     writeClipboard(text).then(function () {
-      settle(btn, sp ? 'Copiado' : 'Copied');
+      settle(btn, W('copied', btn));
     }, function () {
-      settle(btn, selectText(src) ? (sp ? 'Seleccionado: copialo' : 'Selected: copy it') : (sp ? 'No se pudo copiar' : 'Could not copy'));
+      settle(btn, selectText(src) ? W('selected', btn) : W('copyFail', btn));
     });
   });
 
@@ -362,7 +378,7 @@
       link.removeAttribute('aria-busy');
       if (link.uiIdle === undefined) link.uiIdle = link.innerHTML;
       link.setAttribute('data-ui-error', '');
-      link.innerHTML = '<span>No se pudo cargar más · </span><span class="ui-more-retry">reintentar</span>';
+      link.innerHTML = '<span>' + W('loadMore', link) + '</span><span class="ui-more-retry">' + W('retry', link) + '</span>';
       target.dispatchEvent(new CustomEvent('ui:loaderror', {bubbles: true,
         detail: {status: err && err.status !== undefined ? err.status : 0, link: link}}));
     });
@@ -477,7 +493,7 @@
       if (r.ok) return r;
       return r.json().catch(function () { return null; }).then(function (j) {
         var ask = r.status === 409 && j && (typeof j.confirm === 'string' ? j.confirm :
-          j.needs_confirm ? (j.message || j.error || (j.errors && j.errors[0]) || '¿Seguro?') : null);
+          j.needs_confirm ? (j.message || j.error || (j.errors && j.errors[0]) || W('sure')) : null);
         var err;
         if (!ask) {
           err = new Error((j && ((j.errors && j.errors[0]) || j.error)) || '');
@@ -675,7 +691,7 @@
           panel = document.createElement('aside');
           panel.className = 'ui-deck-info';
           panel.setAttribute('data-ui-deck-info-panel', '');
-          panel.innerHTML = '<button type="button" class="btn-icon ui-deck-info-close" data-ui-deck-info-close aria-label="Cerrar">' +
+          panel.innerHTML = '<button type="button" class="btn-icon ui-deck-info-close" data-ui-deck-info-close aria-label="' + W('close', root) + '">' +
             X_ICON + '</button><div class="ui-deck-info-body" data-ui-deck-info-body></div>';
           stage.appendChild(panel);
         }
@@ -722,7 +738,7 @@
         infoCache[id] = html;
         if (infoFor === card) { panelBody.removeAttribute('aria-busy'); panelBody.innerHTML = html; }
       }).catch(function () {
-        if (infoFor === card) { panelBody.removeAttribute('aria-busy'); panelBody.textContent = 'No se pudo cargar'; }
+        if (infoFor === card) { panelBody.removeAttribute('aria-busy'); panelBody.textContent = W('loadFail', root); }
       });
     }
 
@@ -796,7 +812,7 @@
           draw();
         }
         // A cancelled confirm is not an error: the card is simply back.
-        if (!err.cancelled) toast(err.message || 'No se pudo guardar. Probá de nuevo.', {error: true});
+        if (!err.cancelled) toast(err.message || W('deckFail', root), {error: true});
         return false;
       });
     }
@@ -829,7 +845,7 @@
         draw();
         return;
       }
-      if (!entry.undo) { history.push(entry); toast('Esta acción no se puede deshacer'); return; }
+      if (!entry.undo) { history.push(entry); toast(W('noUndo', root)); return; }
       entry.undone = true;
       putBack(entry.el, true);
       bump(1);
@@ -838,7 +854,7 @@
         if (!saved) return;   // the action never happened: nothing to undo
         return post(entry.undo);
       }).catch(function () {
-        toast('No se pudo deshacer', {error: true});
+        toast(W('undoFail', root), {error: true});
       });
     }
 
@@ -1072,7 +1088,7 @@
         return errorText(r).then(function (t) { throw new Error(t); });
       }).catch(function (err) {
         putBack();
-        toast(err.message || 'No se pudo mover', {error: true});
+        toast(err.message || W('moveFail', list), {error: true});
       });
     }
 
@@ -1107,6 +1123,338 @@
 
   document.querySelectorAll('ul[data-ui-sort], ol[data-ui-sort]').forEach(Sort);
 
+  // ---- forms posted with fetch ------------------------------------------------
+  // form[data-ui-fetch]: a submit is sent with fetch, the page stays where it is.
+  // With no script the form posts and redirects as it always did, so the server
+  // keeps that path; a request from here says Accept: application/json first.
+  //   [aria-pressed] in the form (its submitter, else the first) is a toggle: it flips at once
+  //     (optimistic) and rolls back, with an error toast, if the server says no. The server's
+  //     {"pressed": bool} (data-ui-pressed-key renames it: "hearted") settles it. An
+  //     input[data-ui-toggle-input="WHEN_OFF,WHEN_ON"] carries the value to send next time;
+  //     data-ui-label-off / -on on the button reword its aria-label and title;
+  //     data-ui-count="SEL" on the form moves the number in SEL by one each way.
+  //   data-ui-refresh="SEL" (empty: every [data-ui-refresh][id]) swaps those parts of the page
+  //     for the same ones from the response (when it is the page) or from a refetch of this URL.
+  //   data-ui-remove="SEL" removes the closest SEL (a deleted row) once the server took it.
+  //   data-ui-toast="TEXT" says it worked. button[data-ui-busy] is disabled with its text swapped.
+  //   data-ui-confirm still asks first (it runs before this).
+  // ui:posted / ui:postfailed fire on the form (detail: data, status, message).
+  // trackerui.refresh(SEL) does the swap on its own and returns a promise.
+
+  function failText(el) { return W('saveFail', el); }
+
+  function nodesOf(sel, root) {
+    var out = [];
+    (root || document).querySelectorAll(sel).forEach(function (n) { out.push(n); });
+    return out;
+  }
+
+  // keep puts the focus back where it was after the part around it was replaced:
+  // the same form's same kind of control, or the same id.
+  function focusTarget(root, active) {
+    if (!active || !root.contains(active)) return null;
+    return function (fresh) {
+      var t = null;
+      if (active.id) t = fresh.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(active.id) : active.id));
+      if (!t && active.form) {
+        var action = active.form.getAttribute('action');
+        var forms = fresh.querySelectorAll('form');
+        for (var i = 0; i < forms.length && !t; i++) {
+          if (forms[i].getAttribute('action') === action) {
+            t = forms[i].querySelector(active.tagName.toLowerCase() + (active.name ? '[name="' + active.name + '"]' : ''));
+          }
+        }
+      }
+      if (t && t.focus) t.focus();
+    };
+  }
+
+  function rebind(el) {
+    var l = [];
+    if (el.matches('[data-ui-sort]')) l.push(el);
+    nodesOf('[data-ui-sort]', el).forEach(function (n) { l.push(n); });
+    l.forEach(Sort);
+    var x = [];
+    if (el.matches('[data-ui-expand]')) x.push(el);
+    nodesOf('[data-ui-expand]', el).forEach(function (n) { x.push(n); });
+    x.forEach(Expand);
+  }
+
+  // swap replaces the parts matching sel with the same parts of doc. It reports
+  // whether every one had a counterpart: a page that lacks them (the sign-in
+  // page a dead session was sent to) is not a refresh.
+  function swap(sel, doc) {
+    var olds = nodesOf(sel || '[data-ui-refresh][id]');
+    if (!olds.length) return true;
+    var fresh = nodesOf(sel || '[data-ui-refresh][id]', doc);
+    var pairs = [];
+    for (var i = 0; i < olds.length; i++) {
+      var f = olds[i].id ? doc.getElementById(olds[i].id) : fresh[i];
+      if (!f) return false;
+      pairs.push([olds[i], f]);
+    }
+    pairs.forEach(function (p) {
+      var refocus = focusTarget(p[0], document.activeElement);
+      var n = document.adoptNode(p[1]);
+      p[0].parentNode.replaceChild(n, p[0]);
+      rebind(n);
+      if (refocus) refocus(n);
+      n.dispatchEvent(new CustomEvent('ui:refreshed', {bubbles: true, detail: {node: n}}));
+    });
+    return true;
+  }
+
+  function refresh(sel, doc) {
+    var src = doc ? Promise.resolve(doc) : fetchPage(location.href);
+    return src.then(function (d) {
+      if (!swap(sel, d)) { location.reload(); return false; }
+      return true;
+    });
+  }
+
+  function countBy(sel, delta) {
+    nodesOf(sel).forEach(function (n) {
+      var v = parseInt(n.textContent, 10);
+      if (!isNaN(v)) n.textContent = String(Math.max(0, v + delta));
+    });
+  }
+
+  // press sets a toggle to on/off everywhere it shows: the attribute, the value
+  // the form sends next, the label, the count.
+  function setPressed(form, btn, on) {
+    var was = btn.getAttribute('aria-pressed') === 'true';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    nodesOf('input[data-ui-toggle-input]', form).forEach(function (i) {
+      var v = i.getAttribute('data-ui-toggle-input').split(',');
+      i.value = on ? v[1] : v[0];
+    });
+    var label = btn.getAttribute(on ? 'data-ui-label-on' : 'data-ui-label-off');
+    if (label) { btn.setAttribute('aria-label', label); btn.title = label; }
+    var count = form.getAttribute('data-ui-count');
+    if (count && was !== on) countBy(count, on ? 1 : -1);
+  }
+
+  function reason(res, data) {
+    if (data && typeof data === 'object') {
+      if (data.errors && data.errors.length) return String(data.errors[0]);
+      if (data.error) return String(data.error);
+      if (data.message) return String(data.message);
+    }
+    return '';
+  }
+
+  function postForm(form, submitter) {
+    if (form.uiFlight) return;
+    form.uiFlight = true;
+    var btn = submitter && submitter.form === form ? submitter : form.querySelector('button[type=submit], button:not([type])');
+    var tog = submitter && submitter.hasAttribute && submitter.hasAttribute('aria-pressed') ? submitter : form.querySelector('[aria-pressed]');
+    var was = tog ? tog.getAttribute('aria-pressed') === 'true' : false;
+    var key = form.getAttribute('data-ui-pressed-key') || 'pressed';
+
+    var fd = new FormData(form);
+    if (submitter && submitter.name && !fd.has(submitter.name)) fd.append(submitter.name, submitter.value);
+    // A button's formaction/formmethod/formenctype count only when it sets them: the
+    // properties answer with the page's own URL otherwise.
+    var own = function (n) { return submitter && submitter.hasAttribute && submitter.hasAttribute(n) ? submitter.getAttribute(n) : ''; };
+    var multi = (own('formenctype') || form.enctype) === 'multipart/form-data';
+    var method = (own('formmethod') || form.method || 'post').toUpperCase();
+    var url = own('formaction') ? submitter.formAction : form.action;
+    var init = {method: method, credentials: 'same-origin', headers: {'Accept': 'application/json, text/html;q=0.8'}};
+    var qs = new URLSearchParams(fd).toString();
+    if (method === 'GET') url += (url.indexOf('?') < 0 ? '?' : '&') + qs;
+    else if (multi) init.body = fd;
+    else { init.body = qs; init.headers['Content-Type'] = 'application/x-www-form-urlencoded'; }
+
+    // Optimistic: the toggle flips before the answer; busy text on the buttons.
+    if (tog) setPressed(form, tog, !was);
+    var busy = nodesOf('button[data-ui-busy]', form);
+    busy.forEach(function (b) {
+      b.setAttribute('data-ui-idle', b.textContent);
+      b.textContent = b.getAttribute('data-ui-busy');
+      b.disabled = true;
+    });
+    form.setAttribute('aria-busy', 'true');
+
+    function done() {
+      form.uiFlight = false;
+      form.removeAttribute('aria-busy');
+      busy.forEach(function (b) {
+        if (b.hasAttribute('data-ui-idle')) { b.textContent = b.getAttribute('data-ui-idle'); b.removeAttribute('data-ui-idle'); }
+        b.disabled = false;
+      });
+    }
+    function fail(status, message) {
+      if (tog) setPressed(form, tog, was);
+      var text = message || failText(form);
+      toast(text, {error: true});
+      form.dispatchEvent(new CustomEvent('ui:postfailed', {bubbles: true, detail: {status: status, message: text}}));
+    }
+
+    fetch(url, init).then(function (res) {
+      var ct = res.headers.get('Content-Type') || '';
+      var body = res.status === 204 ? Promise.resolve(null)
+        : ct.indexOf('json') >= 0 ? res.json().catch(function () { return null; })
+        : res.text();
+      return body.then(function (b) {
+        var data = b && typeof b === 'object' ? b : null;
+        var doc = typeof b === 'string' && ct.indexOf('html') >= 0 ? parse(b) : null;
+        if (!res.ok) { fail(res.status, reason(res, data)); done(); return; }
+        if (tog && data && typeof data[key] === 'boolean') setPressed(form, tog, data[key]);
+        var rm = form.getAttribute('data-ui-remove');
+        var gone = rm && form.closest(rm);
+        if (gone && gone.parentNode) gone.parentNode.removeChild(gone);
+        var msg = form.getAttribute('data-ui-toast');
+        if (msg) toast(msg);
+        form.dispatchEvent(new CustomEvent('ui:posted', {bubbles: true, detail: {status: res.status, data: data}}));
+        done();
+        if (form.hasAttribute('data-ui-refresh')) {
+          var sel = form.getAttribute('data-ui-refresh');
+          // The response is the page when it has what is to be swapped (a redirect back
+          // to the list); otherwise the page is fetched again.
+          var from = doc && (sel ? doc.querySelector(sel) : doc.querySelector('[data-ui-refresh][id]')) ? doc : null;
+          return refresh(sel, from).catch(function () { location.reload(); });
+        }
+      });
+    }, function () { fail(0, ''); done(); });
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.matches || !form.matches('form[data-ui-fetch]') || e.defaultPrevented) return;
+    e.preventDefault();
+    postForm(form, e.submitter);
+  }, true);
+
+  // ---- row that opens in place ------------------------------------------------
+  // <ul class="ui-list" data-ui-expand="[data-ui-detail]">: a tap on a row fetches the
+  // page its title link points at, takes the first SEL from it and mounts that in
+  // the row (div.ui-item-panel, with a shimmer while it loads). One row is open at a
+  // time; the open one is kept in the URL (?open=ID; data-ui-expand-param renames it),
+  // so a refresh or a form that redirects back comes back with it open. A tap on
+  // the open row closes it. Modifier-clicks, middle clicks and taps on the row's own
+  // buttons, links and fields are not ours; a failed fetch (or a page without SEL)
+  // navigates to the link. data-ui-expand-link names the link (default a.ui-item-title).
+  // ui:expanded / ui:collapsed fire on the row (bubbling; detail.panel, detail.id): mount
+  // a viewer there, stop it there. trackerui.expand(list) binds a list swapped in later.
+
+  function Expand(list) {
+    if (list.uiExpand) return;
+    list.uiExpand = true;
+    var sel = list.getAttribute('data-ui-expand');
+    var linkSel = list.getAttribute('data-ui-expand-link') || 'a.ui-item-title';
+    var param = list.getAttribute('data-ui-expand-param') || 'open';
+    var open = null; // {li, panel, link}
+
+    function remember(id) {
+      try {
+        var u = new URL(location.href);
+        if (id) u.searchParams.set(param, id); else u.searchParams.delete(param);
+        history.replaceState(null, '', u);
+      } catch (e) { /* an old browser keeps the URL as it was */ }
+    }
+    function fire(li, type, panel) {
+      li.dispatchEvent(new CustomEvent(type, {bubbles: true, detail: {id: li.getAttribute('data-ui-id'), panel: panel}}));
+    }
+    function close() {
+      if (!open) return;
+      var o = open;
+      open = null;
+      fire(o.li, 'ui:collapsed', o.panel);
+      if (o.panel.parentNode) o.panel.parentNode.removeChild(o.panel);
+      o.li.classList.remove('ui-open');
+      o.link.setAttribute('aria-expanded', 'false');
+      remember('');
+    }
+    function expand(li, scroll) {
+      var link = li.querySelector(linkSel);
+      if (!link) return;
+      close();
+      var panel = document.createElement('div');
+      panel.className = 'ui-item-panel ui-skeleton';
+      panel.setAttribute('data-ui-sort-ignore', '');
+      panel.setAttribute('aria-busy', 'true');
+      li.appendChild(panel);
+      li.classList.add('ui-open');
+      link.setAttribute('aria-expanded', 'true');
+      var me = open = {li: li, panel: panel, link: link};
+      remember(li.getAttribute('data-ui-id'));
+      if (scroll) li.scrollIntoView({block: 'start'});
+      fetchPage(link.href).then(function (doc) {
+        var body = doc.querySelector(sel);
+        if (!body || doc.uiRedirected) throw new Error('no ' + sel); // the sign-in page is not a detail
+        if (open !== me) return; // closed, or another row opened, while it loaded
+        panel.classList.remove('ui-skeleton');
+        panel.removeAttribute('aria-busy');
+        panel.appendChild(document.adoptNode(body));
+        fire(li, 'ui:expanded', panel);
+      }).catch(function () {
+        if (open === me) { open = null; location.href = link.href; } // the page itself always works
+      });
+    }
+
+    list.addEventListener('click', function (e) {
+      if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+      var li = e.target.closest && e.target.closest('li[data-ui-id]');
+      if (!li || li.parentNode !== list) return;
+      if (e.target.closest('.ui-item-panel, [data-ui-sort-handle]')) return; // taps inside the open row are its own
+      var hit = e.target.closest('a, button, input, select, textarea, label, summary, form');
+      var link = li.querySelector(linkSel);
+      if (hit && hit !== link && li.contains(hit)) return;
+      if (!link) return;
+      e.preventDefault();
+      if (open && open.li === li) close(); else expand(li, false);
+    });
+
+    var want = new URLSearchParams(location.search).get(param);
+    if (want) {
+      var kids = list.children;
+      for (var i = 0; i < kids.length; i++) {
+        if (kids[i].getAttribute('data-ui-id') === want) { expand(kids[i], true); return; }
+      }
+      remember('');
+    }
+  }
+
+  document.querySelectorAll('[data-ui-expand]').forEach(Expand);
+
+  // ---- hover on a card's thumbnail ---------------------------------------------
+  // [data-ui-hover] on a card (ui-media-card, or your own): the pointer resting on its
+  // .ui-thumb for a moment (a mouse only; a touch screen has no hover) fires ui:previewstart
+  // on the thumb; leaving the thumb, ui:previewend. trackerui draws nothing: the app scrubs
+  // a sprite or plays a muted clip there. detail = {card, thumb, hover: the attribute's value}.
+  // data-ui-hover-delay (ms, on the card) changes the 250ms wait.
+
+  var hoverThumb = null, hoverTimer = 0, hoverOn = false;
+  function hoverDetail(th) {
+    var card = th.closest('[data-ui-hover]');
+    return {card: card, thumb: th, hover: card && card.getAttribute('data-ui-hover')};
+  }
+  function hoverEnd() {
+    clearTimeout(hoverTimer);
+    if (hoverThumb && hoverOn) {
+      hoverThumb.dispatchEvent(new CustomEvent('ui:previewend', {bubbles: true, detail: hoverDetail(hoverThumb)}));
+    }
+    hoverThumb = null; hoverOn = false;
+  }
+  document.addEventListener('mouseover', function (e) {
+    if (!e.target.closest || !window.matchMedia || !window.matchMedia('(hover: hover)').matches) return;
+    var th = e.target.closest('.ui-thumb');
+    var card = th && th.closest('[data-ui-hover]');
+    if (th === hoverThumb && card) return;
+    hoverEnd();
+    if (!card) return;
+    hoverThumb = th;
+    hoverTimer = setTimeout(function () {
+      hoverOn = true;
+      th.dispatchEvent(new CustomEvent('ui:previewstart', {bubbles: true, detail: hoverDetail(th)}));
+    }, parseInt(card.getAttribute('data-ui-hover-delay'), 10) || 250);
+  });
+  document.addEventListener('mouseout', function (e) {
+    if (hoverThumb && (!e.relatedTarget || !hoverThumb.contains(e.relatedTarget))) hoverEnd();
+  });
+  // A card that was removed or swapped under the pointer must not stay "hovered".
+  document.addEventListener('ui:refreshed', hoverEnd);
+
   // ---- open on load -----------------------------------------------------------
 
   document.querySelectorAll('dialog[data-ui-open]').forEach(function (d) {
@@ -1129,4 +1477,6 @@
   var api = window.trackerui = window.trackerui || {};
   api.toast = toast;
   api.sort = Sort;
+  api.expand = Expand;
+  api.refresh = refresh;
 })();

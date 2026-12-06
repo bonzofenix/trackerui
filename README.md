@@ -357,9 +357,26 @@ l.Account = &ui.Account{Email: user.Email, Logout: "/logout",
 ☰ in the bar (`aria-label` "Menú" / "Menu", or `Account.Label`); open, the
 address is its first line (`.ui-menu-head`), then the links, then a sign-out
 form posting to `Logout` (left out when empty; `LogoutLabel` renames it). Leave
-`Account` nil on the sign-in page. A page or partial that defines a non-empty
-`slot` still replaces it, and can put it back inside: `{{template "ui-account"
-.Layout}}` (tangotracker's slot with counters).
+`Account` nil on the sign-in page. With no `Email` the open menu has no first
+line (nothing empty is drawn).
+
+> **A page or partial that defines a non-empty `slot` block replaces the account
+> menu, silently.** 3d-models lost its menu that way. If the slot has content of
+> its own, put the menu back inside it: `{{define "slot"}}<div class="slot">counters
+> {{template "ui-account" .Layout}}</div>{{end}}` (tangotracker's slot with
+> counters does). Check every `{{define "slot"}}` in the app when moving to `Layout.Account`.
+
+`Logout` and the `Links`' `Href` are written like the rest of the app's URLs; when
+`Layout.Base` is set (and `WithBase` is not used) the menu puts it before the
+root-relative ones (`"/logout"` is `"/3d/logout"`; one that already has it, or
+an absolute URL, is left alone).
+
+#### A sign-out button on its own (v0.7)
+
+A page without the layout (a full-screen player, a kiosk) that still links
+`ui.css` gets the same sign-out from `{{template "ui-signout" .SignOut}}`, fed a
+`ui.SignOut{Action: "/logout", Base: layout.Base, Lang: "es"}`: a POST form, so a
+prefetch or a crawler never signs anyone out. `Label` renames it.
 
 ### Sign-in (v0.6)
 
@@ -459,6 +476,182 @@ detail page the back arrow takes its place; the icons are 36px wide (44px tall),
 so six of them, the search magnifier and ☰ fit at 390px. A nav without icons is
 unchanged.
 
+### Top bar on a phone (v0.7)
+
+One bar, three ways to fit a phone, chosen by `Layout.NavMode`; an app never
+overrides `.topbar` or `nav`:
+
+| `NavMode` | at 640px and below | above |
+|---|---|---|
+| `""` / `"scroll"` | one row, the tabs scroll sideways under a fade | the same row |
+| `"wrap"` | the tabs drop to a second row and wrap; nothing is hidden | one row, wrapping if it must |
+| `"icons"` | an item with an `Icon` is the icon alone (its label is the link's name) | icon and label side by side |
+
+```go
+ui.Layout{
+	Brand:   ui.Brand{Prefix: "FOOD", Suffix: "TRACKER", Href: "/", Short: "FT"},
+	NavMode: "icons",
+	Nav: []ui.NavItem{{Label: "Hoy", Href: "/", Icon: "list"}, {Label: "Gente", Href: "/people", Icon: "people"}},
+}
+```
+
+`Brand.Short` is what a phone shows in place of the wordmark ("FT": the first
+half plain, the rest in the accent; the full wordmark stays the link's name).
+Without it, `"icons"` and the v0.6 icon nav show the initials, and the other
+modes keep the full wordmark. Items without an `Icon` stay text in every mode.
+A tab with `aria-current="true"` (a scroll-spy) is styled like `"page"`.
+The v0.6 icon nav (items with an `Icon` and no `NavMode`) is unchanged: icons
+only, on every width. New icons for navs: `person` `people` `signout`.
+
+### Row that opens in place (v0.7)
+
+plants' plant rows and 3d-models' print rows: a tap fetches the row's page and
+mounts a part of it under the row. One open at a time, kept in the URL.
+
+```html
+<ul class="ui-list" id="plants" data-ui-expand="[data-ui-detail]">
+  <li class="ui-item" data-ui-id="7">
+    <div class="ui-item-main"><a class="ui-item-title" href="/plant/7">Monstera</a></div>
+    <div class="ui-item-end"><span class="ui-chevron">{{icon "next"}}</span></div>
+  </li>
+</ul>
+```
+
+`data-ui-expand` is the selector pulled out of the fetched page (the first
+match; it is what the app already renders on its detail page (plants'
+`[data-plant-detail]`), so there is no second template). The row needs `data-ui-id`
+and a title link (`data-ui-expand-link` names another). Then:
+
+- the row gets `.ui-open` and the link `aria-expanded`; the panel is
+  `div.ui-item-panel` (full row width, `data-ui-sort-ignore`, so a sortable
+  list does not start a drag inside it), `.ui-skeleton` with `aria-busy` while
+  the page loads;
+- the open row is `?open=ID` (`data-ui-expand-param` renames it), opened and
+  scrolled to on load; an id that is not in the list is dropped;
+- a tap anywhere on the row opens it, a second one closes it. A modifier-click,
+  a tap on a button, link or field in the row, or inside the open panel falls
+  through; a page without the selector, or a failed fetch, navigates to the link;
+- `ui:expanded` and `ui:collapsed` bubble from the row (`detail.id`,
+  `detail.panel`): mount 3d-models' STL viewer on the first, stop it on the
+  second. A list swapped in later: `trackerui.expand(list)`;
+- `.ui-chevron` turns down while the row is open; `.ui-skeleton` is the shimmer
+  for any empty block waiting for content (give it a height).
+
+### Forms posted with fetch (v0.7)
+
+`form[data-ui-fetch]`: the submit is sent with fetch and the page stays put.
+With no script the form posts and redirects as before, so the server keeps that
+path. The request says `Accept: application/json, text/html;q=0.8`. A refused
+`data-ui-confirm` sends nothing (it runs first), and a submit button's
+`data-ui-busy` text shows while it is in flight.
+
+```html
+<!-- a toggle: flips at once, rolls back with an error toast if the server says no -->
+<form method="post" action="/clips/7/heart" data-ui-fetch data-ui-pressed-key="hearted" data-ui-count="#hearts">
+  <input type="hidden" name="on" value="1" data-ui-toggle-input="1,0">
+  <button class="btn-icon ui-fill" aria-pressed="false" aria-label="Favorito"
+    data-ui-label-off="Favorito" data-ui-label-on="Quitar de favoritos">{{icon "heart"}}</button>
+</form>
+
+<!-- replace parts of the page: from the response, or from a refetch of this URL -->
+<div id="queue" data-ui-refresh>…</div>
+<form method="post" action="/books/3/sent" data-ui-fetch data-ui-refresh="#queue, #books">…</form>
+```
+
+| attribute | on | does |
+|---|---|---|
+| `aria-pressed` | the submitter, else the first in the form | the toggle; flipped before the answer, restored on a refusal |
+| `data-ui-pressed-key="hearted"` | the form | the answer's `{"hearted": true}` settles it (default key `pressed`) |
+| `data-ui-toggle-input="WHEN_OFF,WHEN_ON"` | a hidden input | its value follows the toggle, so the next post asks for the opposite |
+| `data-ui-label-off`, `-on` | the toggle | reword `aria-label` and `title` |
+| `data-ui-count="SEL"` | the form | the number in `SEL` moves by one with the toggle (and back) |
+| `data-ui-refresh="SEL"` | the form | after a 2xx, swap `SEL` (empty: every `[data-ui-refresh][id]`) for the same parts of the response when it is the page (a redirect back to the list), else of a refetch; sortable and expandable lists are re-bound, focus stays on the same control, a page without them (a sign-in page) reloads |
+| `data-ui-remove="SEL"` | the form | remove its closest `SEL` once the server took it (a deleted row) |
+| `data-ui-toast="TEXT"` | the form | say it worked |
+
+A refusal toasts the answer's `errors[0]` (or `error`, `message`), else
+"No se pudo guardar" / "Could not save" by `Layout.Lang`. Events on the form:
+`ui:posted` (`detail.status`, `detail.data`: the JSON answer or null) and
+`ui:postfailed` (`detail.status`, `detail.message`); `ui:refreshed` on each swapped part.
+`trackerui.refresh(sel)` does the swap alone and returns a promise. `.btn-icon.ui-fill`
+draws a pressed toggle as a solid glyph (a heart, a star).
+
+### Media card (v0.7)
+
+tangotracker's and videotracker's clips, phototracker's tiles, loops' loops: a
+thumbnail, a two-line title, a meta line, badges and buttons on the image.
+
+```go
+cards = append(cards, ui.MediaCard{
+	ID: "7", Href: "/v/7", Title: c.Title, Meta: "3:42 · Juan y Ana", Thumb: "/thumb/7.jpg",
+	Ratio: "16/9",   // "1/1", "4/3"; default 16/9; the grid does not jump as images load
+	Hover: "/sprite/7.jpg", // the app's key for a hover preview; becomes data-ui-hover
+	Badges: []ui.Badge{{Text: "Nuevo", Tone: "accent"}, {Text: "3:42", End: true}},
+	Overlays: []ui.Overlay{{Icon: "heart", Label: "Favorito", LabelOn: "Quitar de favoritos",
+		Action: "/v/7/heart", Toggle: true, Pressed: c.Hearted, Field: "on", Key: "hearted", Tone: "pink"}},
+})
+```
+```html
+<div class="grid">{{range .Cards}}{{template "ui-media-card" .}}{{end}}</div>
+```
+
+- `.tile.ui-card-media` > `.ui-thumb` (aspect ratio from `--ratio`, `img` lazy,
+  `object-fit: cover`) + `.ui-card-body` (`a.ui-card-title.ui-clamp-2`,
+  `.ui-card-meta`). `.ui-clamp-2` is a utility: two lines, then an ellipsis; on
+  a list row's `.ui-item-title` it lets the title wrap (loops).
+- Badges: `.ui-badges` bottom left, `.ui-badges-end` bottom right, dark glass
+  over the image, tones as `.badge` (`accent`, `ok`, `warn`, `danger`).
+- Overlays: `.ui-overlay` top right (`.ui-overlay-start` top left),
+  `.ui-overlay-btn` 36px (a 44px target on touch). A `Toggle` is a
+  `data-ui-fetch` form: it flips at once, draws solid when on (`Tone: "pink"`
+  for a heart), rolls back with a toast on a refusal; `CountSel` moves a counter
+  with it. `Href` makes it a link. The buttons are siblings of the thumbnail
+  link, never inside it.
+- A card with more (a progress bar, a menu) uses the same classes in its own
+  markup; the Go struct is a convenience.
+- **Hover preview stays in the app.** With `data-ui-hover` on the card, a mouse
+  resting on the thumb for 250ms (`data-ui-hover-delay`) fires `ui:previewstart`
+  on `.ui-thumb`, leaving it `ui:previewend`; `detail` = `{card, thumb, hover}`.
+  A touch screen fires neither. Scrub a sprite or play a muted clip there.
+
+### Progress bar, stat grid, small charts (v0.7)
+
+```html
+{{bar .Done .Total "ok"}}   <!-- value, max, tone: "" (accent) "ok" "warn" "danger" "idle" -->
+<div class="ui-bar ui-bar-lg"><i style="width:30%"></i><i class="ok" style="width:20%"></i></div>   <!-- segments -->
+
+<div class="ui-stats">
+  <div class="stat"><div class="v">42<small>%</small></div><div class="l">Humedad</div><em>hace 3 h</em></div>
+</div>
+
+<div class="stat"><div class="v">74,2<small>kg</small></div>{{sparkline .Weights}}</div>
+{{.Chart.SVG}}
+```
+
+- `.ui-bar` is 8px (`.ui-bar-lg` 12px), the fill an `<i>` whose width is its
+  share; several `<i>` sit side by side. `{{bar value max tone}}` (Go:
+  `ui.Bar`, `ui.BarSegments(max, ui.Segment{Value, Tone, Title}…)`) writes it with
+  `role="progressbar"`, capped at 100%.
+- `.ui-stats` is a grid of `.stat` tiles (auto-fit, 110px at least). In a tile,
+  `small` after the number is its unit and `em` a note under the label.
+- **Charts are drawn on the server** as inline SVG in the `--chart-*` tokens
+  (so they follow the palette and need no script or library). `ui.Sparkline(vals)`
+  (`{{sparkline vals}}`) is a bare 120x32 line with a dot on the last value;
+  `ui.Chart{…}.SVG()` is the small chart: `Series` (`Name`, `Values`, `Tone` 1-6;
+  `math.NaN()` is a gap), `Labels` (x labels, about five drawn), `Kind` `"line"`
+  (default), `"area"` or `"bars"`, `Unit`, `Min`/`Max` to pin the y range,
+  `Threshold` (a dashed limit), `Bare`, `Label` (its accessible name; unnamed it
+  is decorative), `Width`/`Height` (the viewBox, 320x120). It scales to its
+  container's width. A chart with no finite value is the empty string.
+- Series colours are `.ui-c1`…`.ui-c6` (`--chart-1`…`--chart-6`): never a
+  literal colour in an app's chart (plants' `advisor/page.go` has off-palette ones).
+
+### Collapsible section (v0.7)
+
+`<details class="ui-disclosure"><summary>Lunes <span class="ui-count">3</span></summary>…</details>`:
+a 44px summary, one chevron that turns, no script. gymtracker's days,
+foodtracker's habit list, tangotracker's facets on a phone.
+
 ### Notes, code, links, colours (v0.6)
 
 - `<p class="ui-note ok" role="status">Guardado.</p>`, `.ui-note.danger` with
@@ -499,7 +692,7 @@ the nearest `lang`. Alan's apps set `"es"`.
 the button around it carries the `aria-label`. Put it in `.btn-icon` (36px,
 44px on touch), `.ui-deck-btn` or a `.btn`.
 
-Icons: `alert` `archive` `back` `check` `clock` `copy` `download` `edit` `eye-off` `filter` `graduation` `grid` `heart` `history` `info` `key` `library` `list` `menu` `more` `next` `play` `plus` `printer` `refresh` `search` `select` `shuffle` `skip` `star` `tag` `trash` `undo` `up` `upload` `user` `users` `x`
+Icons: `alert` `archive` `back` `check` `clock` `copy` `download` `edit` `eye-off` `filter` `graduation` `grid` `heart` `history` `info` `key` `library` `list` `menu` `more` `next` `people` `person` `play` `plus` `printer` `refresh` `search` `select` `shuffle` `signout` `skip` `star` `tag` `trash` `undo` `up` `upload` `user` `users` `x`
 
 ## Behind a path prefix
 
@@ -514,6 +707,10 @@ Or leave the app's URLs root-relative and wrap its handler:
 `href`/`src`/`action`/`formaction`/`content`/`data-ui-*` values in HTML, the web
 manifest, `Location` redirects and cookie `Path`s. The app's own scripts take the
 prefix from `document.currentScript.src`. booktracker works this way.
+
+`WithBase` rewrites cookie `Path`s too (`Path=/` becomes `Path=/books`). A test that
+mints a session cookie itself (an e2e that skips the sign-in) must set that path:
+a cookie with `Path=/` is never sent to `/books/...`, and the test fails as signed out.
 
 ## What the layout reserves
 
@@ -712,6 +909,109 @@ public mux where `ui.css`/`ui.js` are mounted by exact path.
   `{{icon "clock"}}`; the `app.js:79` `window.confirm` on a 409 `needs_confirm` goes (the
   deck asks and resends with `confirm: true`).
 
+## Moving an app to v0.7
+
+Additive: an app that bumps the pin and changes nothing keeps working. What it
+sees on the bump: `.stat .v small` (a unit) and `.stat em` (a note) are styled
+(an app rule of its own for them still wins, being loaded after), a tab with
+`aria-current="true"` is highlighted like `"page"`, and `person` `people`
+`signout` are icons. Everything else is behind a new name (`NavMode`,
+`Brand.Short`, `data-ui-expand`, `data-ui-fetch`, `.ui-card-media`, `.ui-bar`,
+`.ui-stats`, `.ui-disclosure`, `ui.Chart`) that no app uses yet. The audit's
+file:line refs are against the snapshots of 5 Dec; per app, all of it deletion:
+
+- **tangotracker**:
+  - top bar: delete `app.css:8-110` (nav icon masks and the `:root` data URIs),
+    `:1505-1526` (the wordmark's "TT") and `:1554-1563` (nav and slot on a
+    phone). Its icon nav is the v0.6 one and needs no `NavMode`; set
+    `Brand.Short: "TT"` only if the initials should differ. `NavMode: "icons"`
+    adds the labels on a desktop.
+  - `static/hearts.js` (124) and `static/drills.js` (110): the heart and the
+    drill become `<form method="post" action=… data-ui-fetch data-ui-pressed-key="hearted">` with
+    `aria-pressed` and an `input[data-ui-toggle-input="1,0"]`; the server keeps
+    answering JSON (`{"hearted": true}`) for `Accept: application/json`.
+  - `templates/_videocard.html` (72) becomes `{{template "ui-media-card" .Card}}`
+    (`ui.MediaCard`: badges, a heart `Overlay` with `Tone: "pink"`, a drill
+    `Overlay`); delete `app.css:200-247,666-760` (card, thumb, badges, `#ff5d7d`
+    overlays) and the clamp at `:222-224`. `static/hover.js` (159) stays; it
+    starts its sprite scrub on `ui:previewstart` and stops on `ui:previewend`
+    instead of binding mouse events on every card (`Card.Hover` = the sprite URL).
+  - `app.css:161-199` `.progress` becomes `{{bar done total ""}}` / `.ui-bar`.
+  - optional: the facets panel on a phone (`app.css:609-660`) as `details.ui-disclosure`.
+- **videotracker**:
+  - `app.js:667-705` (heart, rating posts): `data-ui-fetch` toggles (the
+    rating stays its own: it posts a value, not a flip, and uses `ui:posted`).
+  - `app.css:27-59,76-83` (`.vt-card`, `.thumb`, `.badges`, `.flag`) and the two-line
+    clamp at `:50-51,165-166` become `ui.MediaCard`; `:39-40` stops restyling `.badge`.
+  - `app.css:66-72` (`.sk` / `.pulse`) becomes `.ui-skeleton`.
+  - `app.js:768-806` (muted video on hover) stays, driven by `ui:previewstart` / `ui:previewend`;
+    the scrub sprite (`:421-475`) stays.
+  - select mode and the tag input are still v0.8 (#14, #12).
+- **phototracker**:
+  - `grid.js:86-160` (the like post): `data-ui-fetch` toggle on the tile's heart.
+  - `app.css:365-381` (the `.tile` redefinition) and `:403-462` (like overlay): the tile is
+    `.ui-card-media` with a like `Overlay`; the select checkbox overlay stays until v0.8.
+  - `app.css:752-760` (sync meter) becomes `.ui-bar`.
+  - `app.css:206-283` (the `.ui-menu-items` restyle, the phone top bar, brand `aria-current`):
+    `NavMode: "icons"` with `Brand.Short`, or `"wrap"`, whichever it wants on a phone;
+    `static/viewtoggle.js` stays.
+- **booktracker**:
+  - `app.css:94-101` and `:72-73` (the nav wraps to a second row): `NavMode: "wrap"`.
+  - `static/rows.js` (89): the `sent-form` and `move-form` forms get `data-ui-fetch
+    data-ui-refresh="#books, #queue"`; the `ui:sorted` listener shrinks to
+    `document.addEventListener("ui:sorted", () => trackerui.refresh("#queue"))`. The
+    `swapQueue`, the `#books` swap, the re-binding of `data-ui-sort` and the
+    refocus are in `trackerui.refresh`; a failed refresh reloads.
+  - `app.css:78` (upload progress) becomes `.ui-bar` (the upload itself is v0.8, #15).
+- **foodtracker**:
+  - `app.css:6-13` (topbar nav, `aria-current="true"`, desktop wrap): `NavMode: "wrap"`; the
+    `aria-current="true"` style is built in.
+  - `dashboard.html` habit checks: `data-ui-fetch` toggles with `data-ui-count`.
+  - `app.css:21-23` (`.cards`, `.stat .spark`) becomes `.ui-stats` with `{{sparkline .Values}}`
+    (the Chart.js `sparkline()` in `dashboard.html` goes, and with it the app's Chart.js if
+    nothing else uses it); `:38-41` `.bar` becomes `.ui-bar`; `:49-51,84-92` and the
+    `toggleDay` script become `details.ui-disclosure`.
+- **plants**:
+  - `static/plants.js` (65) and `plants.css:3-36`: `<ul id="plants" data-ui-expand="[data-plant-detail]">`;
+    delete the rest. The one line that stays is the back input:
+    `document.addEventListener("ui:expanded", (e) => e.detail.panel.querySelectorAll("[data-plant-back]").forEach((i) => { i.value = "list"; }))`.
+    The `.plant-row` whole-row link overlay (`a.ui-item-title::after`) goes: the row is the target.
+    `.plant-panel` becomes `.ui-item-panel` (its compact rules, `.plant-panel .stat` etc., stay, scoped to `.ui-item-panel`).
+  - `plants.css:42-47` (`.stats`) becomes `.ui-stats`; `:50-54` (`.chart`) and
+    `advisor/page.go:75-135,307-355` (the SVG built by hand, with off-palette colours) become
+    `ui.Chart` / `ui.Sparkline` in the `--chart-*` tokens.
+- **3d-models**:
+  - `viewer.js:223-282` and `app.css:73-83,101`: `<ul id="items" data-ui-expand="[data-v2-detail]">`;
+    the viewer mounts on `ui:expanded` (`e.detail.panel`) and stops on `ui:collapsed`
+    (the `me.stop()` bookkeeping). `.v2-panel` and `.v2-open` go; the panel is already
+    `data-ui-sort-ignore`. The row's own buttons (`.ui-item-end`) keep their taps.
+  - `app.css:5-6,37-40,100` (bars) become `.ui-bar` (segmented where it has two fills).
+  - `app.css:71` (hides the slot on a phone): `NavMode: "wrap"` or `Brand.Short`.
+- **gymtracker**: `app.css:53-95` (`.day`) becomes `details.ui-disclosure`; the stats at
+  `:258-287` become `.ui-stats`.
+- **loops**: `app.js:42-51` (`[data-refresh]` swap) and `:71-90` become `data-ui-fetch` +
+  `data-ui-refresh`; `app.css:4-6` (the two-line clamp) becomes `.ui-clamp-2` on `.ui-item-title`;
+  a row that opens in place is now `data-ui-expand`.
+- **gigs**: nothing for v0.7.
+- **Everywhere** (from the sign-out audit, all additive):
+  - `ui.js` no longer says Spanish by default: the toast's "Deshacer", the deck info's
+    "Cerrar" and its other messages are English unless `Layout.Lang` is `"es"`. An app that
+    relied on the Spanish default must set `Layout.Lang: "es"` (plants, gigs, 3d-models, loops
+    already should have since v0.6). An app that passes `undoLabel` is unaffected.
+  - **Check every `{{define "slot"}}`**: a page that defines one replaces `Layout.Account`
+    (3d-models lost its menu). Add `{{template "ui-account" .Layout}}` inside it.
+  - `Layout.Base` now prefixes `Account.Logout` and `Account.Links`; an app that worked around
+    it by writing the prefix into them is fine (a URL that already has it is not doubled).
+    An app behind `WithBase` leaves `Layout.Base` empty, as before.
+  - `Account.Email` empty: the menu has no first line; nothing to do.
+  - A page without the layout (3d-models' player, a kiosk) signs out with
+    `{{template "ui-signout" .SignOut}}` (`ui.SignOut{Action, Base, Lang}`), not a hand-made form.
+  - An e2e test that mints a cookie for an app behind `WithBase` sets `Path` to the base.
+
+Not in v0.7 (still in the apps): tag input (tango `tags.js`, video `app.js:535-640`), edit in
+place (tango `inline-edit.js`, `vocab.js`), select mode and its bar (video, photo), the upload
+drop zone (tango, book), the service worker, hover preview drawing, `--ui-toast-bottom`.
+
 ## Releasing, and what a stale branch costs
 
 Every app pins a version, so a change here reaches production only when each
@@ -755,6 +1055,10 @@ version built from a main that lost a rule ships that loss to production, where
 it looks like the app's own regression. Bump from a main you have checked.
 
 ## JavaScript
+
+The words `ui.js` says itself (the toast's "Undo", the deck info panel's "Close",
+"Could not load more · retry", "Copied") are English, and Spanish when `<html lang>`
+(`Layout.Lang`) is `es`. An app never needs to translate them.
 
 `static/ui.js` is trackerui's own: no dependencies, plain ES5, inert on a page
 that uses none of its `data-*` hooks. The layout loads it on every page,

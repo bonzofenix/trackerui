@@ -421,6 +421,189 @@ await ev(`window.__answer=true`);
 await key('p', 'KeyP'); await sleep(1200);
 sn = await snoozes();
 check('confirmed: sent again with confirm: true, and the deck moves on', [sn[sn.length - 1], (await topId()) !== first], [`${first} application/json {"from":"deck","until":"mañana","id":"${first}","confirm":true}`, true]);
+// ==== v0.7 ====
+const phone = async () => { await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await send('Emulation.setTouchEmulationEnabled', { enabled: true }); };
+const desk = async () => { await send('Emulation.setTouchEmulationEnabled', { enabled: false }); await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }); };
+const noScroll = () => ev(`document.documentElement.scrollWidth <= innerWidth`);
+const inView = (sels) => ev(`(()=>{const out=[];for(const s of ${JSON.stringify(sels)})for(const el of document.querySelectorAll(s)){const r=el.getBoundingClientRect();out.push(r.width>=14&&r.left>=-0.5&&r.right<=innerWidth+0.5)};return [out.length, out.every(Boolean)]})()`);
+
+await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+// -- top bar: NavMode wrap / icons, Brand.Short
+await phone();
+await nav('http://127.0.0.1:8199/kit?navmode=wrap');
+check('390 wrap: brand initials ("DT"), nav on a second row, every tab on screen, no sideways scroll', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),n=document.querySelector('.topbar nav').getBoundingClientRect();return [getComputedStyle(document.querySelector('.ui-brand-short')).display !== 'none', n.top>=b.bottom-1, getComputedStyle(document.querySelector('.topbar nav')).overflowX]})()`), [true, true, 'visible']);
+check('390 wrap: all seven tabs visible and inside the bar', await inView(['.topbar nav a']), [7, true]);
+check('390 wrap: menu and search stay on the first row', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),m=document.querySelector('.ui-account summary').getBoundingClientRect();return Math.abs(m.top+m.height/2-(b.top+b.height/2))<30})()`), true);
+check('390 wrap: page does not scroll sideways', await noScroll(), true);
+check('390 wrap: the tabs are text with the current one marked', await ev(`[document.querySelector('.topbar nav svg'), document.querySelector('.topbar nav a[aria-current=page]').textContent.trim()]`), [null, 'Kit']);
+await nav('http://127.0.0.1:8199/kit?navmode=icons');
+check('390 icons: the label is hidden but is the link\'s name; icons only', await ev(`(()=>{const a=document.querySelector('.topbar nav a');return [a.getBoundingClientRect().width<=44, getComputedStyle(a.querySelector('.ui-nav-label')).position, a.textContent.trim(), !!a.querySelector('svg')]})()`), [true, 'absolute', 'Lista', true]);
+check('390 icons: seven icons, initials, search and menu on screen', await inView(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [10, true]);
+check('390 icons: page does not scroll sideways', await noScroll(), true);
+await nav('http://127.0.0.1:8199/kit?navmode=scroll&short=1');
+check('390 scroll: the short brand shows, the nav scrolls inside its own box', await ev(`(()=>{const n=document.querySelector('.topbar nav');return [getComputedStyle(document.querySelector('.ui-brand-short')).display !== 'none', getComputedStyle(n).overflowX, document.documentElement.scrollWidth<=innerWidth]})()`), [true, 'auto', true]);
+await desk();
+await nav('http://127.0.0.1:8199/kit?navmode=icons');
+check('1280 icons: icon and label side by side, the full wordmark', await ev(`(()=>{const a=document.querySelector('.topbar nav a'),l=a.querySelector('.ui-nav-label').getBoundingClientRect();return [l.width>20, getComputedStyle(document.querySelector('.ui-brand-short')).display, getComputedStyle(document.querySelector('.ui-brand-full')).position]})()`), [true, 'none', 'static']);
+await nav('http://127.0.0.1:8199/kit?navmode=wrap');
+check('1280 wrap: one row, the full wordmark, the nav beside it', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),n=document.querySelector('.topbar nav').getBoundingClientRect();return [Math.abs(n.top-b.top)<30, getComputedStyle(document.querySelector('.ui-brand-short')).display]})()`), [true, 'none']);
+await nav('http://127.0.0.1:8199/kit?navmode=none');
+// ==== end v0.7 topbar ====
+
+// -- row that opens in place
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/expand');
+  const rows = `document.querySelectorAll('#rows > li')`;
+  await ev(`window.__ev=[];for(const t of ['ui:expanded','ui:collapsed'])document.addEventListener(t,e=>window.__ev.push(t+':'+e.detail.id+':'+(e.detail.panel&&e.detail.panel.children.length)))`);
+  await ev(`document.querySelector('#rows > li:nth-child(1) .ui-item-main').click()`); await sleep(500);
+  check(label + ' expand: a tap on the row mounts the detail in a panel, the row is open', await ev(`(()=>{const li=document.querySelector('#rows > li[data-ui-id="1"]');return [li.classList.contains('ui-open'), li.querySelector('.ui-item-panel [data-demo-detail]')!==null, li.querySelector('a.ui-item-title').getAttribute('aria-expanded'), document.querySelector('.ui-item-panel').hasAttribute('data-ui-sort-ignore')]})()`), [true, true, 'true', true]);
+  check(label + ' expand: the URL keeps ?open=1, ui:expanded fired with the panel', await ev(`[location.search, window.__ev]`), ['?open=1', ['ui:expanded:1:1']]);
+  check(label + ' expand: the panel spans the row', await ev(`(()=>{const li=document.querySelector('#rows > li[data-ui-id="1"]').getBoundingClientRect(),p=document.querySelector('.ui-item-panel').getBoundingClientRect();return [p.width>=li.width-40, p.top>=li.top, document.documentElement.scrollWidth<=innerWidth]})()`), [true, true, true]);
+  await ev(`document.querySelector('[data-demo-inner]').click()`); await sleep(150);
+  check(label + ' expand: a tap inside the panel does not close it', await ev(`document.querySelectorAll('.ui-item-panel').length`), 1);
+  await ev(`document.querySelector('#rows > li:nth-child(2) [data-demo-poke]').click()`); await sleep(150);
+  check(label + ' expand: a row\'s own button does not open it', await ev(`document.querySelectorAll('.ui-item-panel').length`), 1);
+  await ev(`document.querySelector('#rows > li:nth-child(3) .ui-item-meta').click()`);
+  await sleep(150);
+  check(label + ' expand: one at a time; the new row shows the shimmer while its page loads', await ev(`(()=>{const p=document.querySelectorAll('.ui-item-panel');return [p.length, p[0].classList.contains('ui-skeleton'), p[0].getAttribute('aria-busy'), getComputedStyle(p[0]).animationName, location.search, window.__ev.slice(1)]})()`), [1, true, 'true', 'ui-shimmer', '?open=3', ['ui:collapsed:1:1']]);
+  await sleep(900);
+  check(label + ' expand: the shimmer goes once the detail is in', await ev(`(()=>{const p=document.querySelector('.ui-item-panel');return [p.classList.contains('ui-skeleton'), p.hasAttribute('aria-busy'), p.querySelector('[data-demo-detail]')!==null]})()`), [false, false, true]);
+  await ev(`document.querySelector('#rows > li[data-ui-id="3"] .ui-item-meta').click()`); await sleep(150);
+  check(label + ' expand: a second tap closes it and clears ?open', await ev(`[document.querySelectorAll('.ui-item-panel').length, location.search, document.querySelector('a.ui-item-title[aria-expanded]').getAttribute('aria-expanded')]`), [0, '', 'false']);
+  await ev(`(()=>{const a=document.querySelector('#rows > li:nth-child(4) a.ui-item-title');a.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,ctrlKey:true,button:0}))})()`); await sleep(150);
+  check(label + ' expand: a modifier-click falls through to the link', await ev(`document.querySelectorAll('.ui-item-panel').length`), 0);
+  await nav('http://127.0.0.1:8199/expand?open=2');
+  check(label + ' expand: ?open=2 opens that row on load', await ev(`[document.querySelector('#rows > li.ui-open').getAttribute('data-ui-id'), !!document.querySelector('.ui-item-panel [data-demo-detail]')]`), ['2', true]);
+  await nav('http://127.0.0.1:8199/expand?open=99');
+  check(label + ' expand: an unknown ?open is dropped', await ev(`[document.querySelectorAll('.ui-item-panel').length, location.search]`), [0, '']);
+}
+await phone();
+await nav('http://127.0.0.1:8199/expand');
+await ev(`document.querySelector('#rows > li[data-ui-id="6"] .ui-item-main').click()`); await sleep(1500);
+check('expand: a detail page without the mount point navigates to the page', await ev(`location.pathname`), '/expand/6');
+await ev(`history.back()`); await sleep(800);
+await ev(`document.querySelector('[data-ui-expand]').insertAdjacentHTML('beforeend','<li class="ui-item" data-ui-id="9"><a class="ui-item-title" href="/expand/1">Nueva</a></li>');window.trackerui.expand(document.querySelector('[data-ui-expand]'));`);
+check('trackerui.expand(list) is safe to call again on a bound list', await ev(`document.querySelectorAll('[data-ui-expand]').length`), 1);
+await desk();
+
+// -- forms posted with fetch
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/kit');
+  await ev(`fetch('/fetch/_reset',{method:'POST'})`);
+  await nav('http://127.0.0.1:8199/fetch');
+  const press = (id) => `document.querySelector('#likes > li[data-ui-id="${id}"] button').getAttribute('aria-pressed')`;
+  const cnt = () => ev(`document.getElementById('liked-n').textContent`);
+  const base = Number(await cnt());
+  await ev(`window.__pf=[];document.addEventListener('ui:posted',e=>window.__pf.push('ok:'+e.detail.status));document.addEventListener('ui:postfailed',e=>window.__pf.push('fail:'+e.detail.message));document.querySelector('#likes > li[data-ui-id="a"] button').click()`);
+  check(label + ' fetch: the toggle flips before the server answers, the count moves, the value to send flips', await ev(`[${press('a')}, document.getElementById('liked-n').textContent, document.querySelector('#likes > li[data-ui-id="a"] input').value, document.querySelector('#likes > li[data-ui-id="a"] button').getAttribute('aria-label'), document.querySelector('#likes > li[data-ui-id="a"] form').getAttribute('aria-busy')]`), ['true', String(base + 1), '0', 'Quitar like', 'true']);
+  check(label + ' fetch: pressed is a solid glyph', await ev(`getComputedStyle(document.querySelector('#likes > li[data-ui-id="a"] svg')).fill`) !== 'none', true);
+  await ev(`document.querySelector('#likes > li[data-ui-id="a"] button').click()`);
+  check(label + ' fetch: a second tap while in flight is ignored', await ev(`${press('a')}`), 'true');
+  await sleep(700);
+  check(label + ' fetch: the server settled it (liked), no longer busy, ui:posted fired once', await ev(`[${press('a')}, document.querySelector('#likes > li[data-ui-id="a"] form').hasAttribute('aria-busy'), window.__pf]`), ['true', false, ['ok:200']]);
+  await ev(`document.querySelector('#likes > li[data-ui-id="b"] button').click()`); await sleep(700);
+  check(label + ' fetch: un-liking sends the other value and the count drops back', await ev(`[${press('b')}, document.getElementById('liked-n').textContent]`), ['false', String(base)]);
+  await ev(`document.querySelector('#likes > li[data-ui-id="c"] button').click()`);
+  check(label + ' fetch: an optimistic flip before a refusal', await ev(`${press('c')}`), 'true');
+  await sleep(700);
+  check(label + ' fetch: the refusal rolls the toggle, the count and the label back', await ev(`[${press('c')}, document.getElementById('liked-n').textContent, document.querySelector('#likes > li[data-ui-id="c"] button').getAttribute('aria-label'), document.querySelector('#likes > li[data-ui-id="c"] input').value, window.__pf.filter(x=>x.startsWith('fail'))]`), ['false', String(base), 'Dar like', '1', ['fail:No se puede dar like a la tercera']]);
+  check(label + ' fetch: the server\'s reason is in an error toast', await ev(`[...document.querySelectorAll('.ui-toast-error')].map(t=>t.textContent)`), ['No se puede dar like a la tercera']);
+  // refresh from the response (a redirect back to the page) and from a refetch
+  const rows = () => ev(`document.querySelectorAll('#log li').length`);
+  const r0 = await rows();
+  await ev(`window.__log=document.getElementById('log');document.getElementById('add').click()`);
+  check(label + ' fetch: busy text on the button while it posts', await ev(`[document.getElementById('add').textContent, document.getElementById('add').disabled]`), ['Añadiendo…', true]);
+  await sleep(900);
+  check(label + ' fetch: the log was swapped from the response, the button is back, a toast says so', await ev(`[document.querySelectorAll('#log li').length, window.__log.isConnected, document.getElementById('add')?.textContent, document.getElementById('add')?.disabled, [...document.querySelectorAll('.ui-toast:not(.ui-toast-error)')].map(t=>t.textContent).includes('Añadida')]`), [r0 + 1, false, 'Añadir', false, true]);
+  await ev(`document.getElementById('ping').click()`); await sleep(700);
+  check(label + ' fetch: a 204 swaps the [data-ui-refresh] parts from a refetch', await rows(), r0 + 2);
+  check(label + ' fetch: the page did not reload (a marker survives)', await ev(`!!window.__pf`), true);
+  // confirm runs first
+  const ok0 = await ev(`fetch('/fetch/_oks').then(r=>r.json())`);
+  await ev(`window.confirm=()=>false;document.getElementById('sure').click()`); await sleep(400);
+  check(label + ' fetch: a refused data-ui-confirm sends nothing', await ev(`fetch('/fetch/_oks').then(r=>r.json())`), ok0);
+  await ev(`window.confirm=()=>true;document.getElementById('sure').click()`); await sleep(400);
+  check(label + ' fetch: a confirmed one is sent', await ev(`fetch('/fetch/_oks').then(r=>r.json())`), ok0 + 1);
+  await ev(`document.getElementById('gone').click()`); await sleep(400);
+  check(label + ' fetch: data-ui-remove removes the closest match once it is taken', await ev(`document.getElementById('gone-f')===null`), false);
+  check(label + ' fetch: no sideways scroll', await noScroll(), true);
+}
+
+// -- media card
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/kit');
+  await ev(`fetch('/media/_reset',{method:'POST'})`);
+  await nav('http://127.0.0.1:8199/media');
+  check(label + ' media: eight cards; thumbnails lazy; the thumbnail is the card\'s ratio (16/9, and 1/1 on the fourth)', await ev(`(()=>{const c=[...document.querySelectorAll('.ui-card-media')];const r=(i)=>{const b=c[i].querySelector('.ui-thumb').getBoundingClientRect();return Math.round(100*b.width/b.height)};return [c.length, c.filter(x=>x.querySelector('img')).every(x=>x.querySelector('img').loading==='lazy'), r(0), r(3)]})()`), [8, true, 178, 100]);
+  check(label + ' media: the long title stops at two lines', await ev(`(()=>{const t=document.querySelectorAll('.ui-card-title')[1],lh=parseFloat(getComputedStyle(t).lineHeight);return [Math.round(t.getBoundingClientRect().height/lh), t.scrollHeight>t.clientHeight+1, document.querySelectorAll('.ui-card-title')[0].getBoundingClientRect().height/lh<1.2]})()`), [2, true, true]);
+  check(label + ' media: badges sit on the image, start and end; the overlay is top right', await ev(`(()=>{const c=document.querySelector('.ui-card-media'),t=c.querySelector('.ui-thumb').getBoundingClientRect(),inside=(el)=>{const b=el.getBoundingClientRect();return b.left>=t.left-0.5&&b.right<=t.right+0.5&&b.top>=t.top-0.5&&b.bottom<=t.bottom+0.5};const s=c.querySelector('.ui-badges').getBoundingClientRect(),e=c.querySelector('.ui-badges-end').getBoundingClientRect(),o=c.querySelector('.ui-overlay-btn').getBoundingClientRect();return [inside(c.querySelector('.ui-badges')), inside(c.querySelector('.ui-badges-end')), s.left<e.left, inside(c.querySelector('.ui-overlay-btn')), o.right>t.right-16, o.top<t.top+16, Math.round(o.width)]})()`), [true, true, true, true, true, true, 36]);
+  check(label + ' media: a link overlay on the left of a card without an image', await ev(`(()=>{const c=document.querySelectorAll('.ui-card-media')[3],o=c.querySelector('.ui-overlay-start a.ui-overlay-btn');return [!!o, o.getAttribute('aria-label'), !!c.querySelector('img'), c.querySelector('.ui-thumb').getBoundingClientRect().height>100]})()`), [true, 'Descargar', false, true]);
+  check(label + ' media: the heart on the second card starts pressed, solid and pink', await ev(`(()=>{const b=document.querySelectorAll('.ui-card-media')[1].querySelector('.ui-overlay-btn');return [b.getAttribute('aria-pressed'), getComputedStyle(b.querySelector('svg')).fill!=='none', getComputedStyle(b).color, b.getAttribute('aria-label')]})()`), ['true', true, 'rgb(255, 93, 125)', 'Quitar de favoritos']);
+  const heart = (i) => `document.querySelectorAll('.ui-card-media')[${i}].querySelector('.ui-overlay-btn')`;
+  const n0 = Number(await ev(`document.getElementById('hearts').textContent`));
+  await ev(`${heart(0)}.click()`);
+  check(label + ' media: tapping the heart flips it at once and moves the count', await ev(`[${heart(0)}.getAttribute('aria-pressed'), document.getElementById('hearts').textContent, ${heart(0)}.getAttribute('aria-label')]`), ['true', String(n0 + 1), 'Quitar de favoritos']);
+  await sleep(600);
+  check(label + ' media: the server agrees', await ev(`[${heart(0)}.getAttribute('aria-pressed'), document.querySelector('.ui-card-media form input').value]`), ['true', '0']);
+  await ev(`${heart(2)}.click()`); await sleep(700);
+  check(label + ' media: a refused heart goes back with the server\'s reason in a toast', await ev(`[${heart(2)}.getAttribute('aria-pressed'), document.getElementById('hearts').textContent, [...document.querySelectorAll('.ui-toast-error')].map(t=>t.textContent).pop()]`), ['false', String(n0 + 1), 'No se pudo guardar el favorito']);
+  check(label + ' media: the heart is not inside the card\'s link', await ev(`document.querySelectorAll('.ui-card-media a .ui-overlay-btn').length`), 0);
+  check(label + ' media: no sideways scroll; ' + (label === '390' ? 'one column' : 'four or more columns'), await ev(`(()=>{const tops=new Set([...document.querySelectorAll('.ui-card-media')].map(c=>Math.round(c.getBoundingClientRect().top)));return [document.documentElement.scrollWidth<=innerWidth, ${label === '390' ? 'tops.size===8' : 'document.querySelectorAll(".ui-card-media").length/tops.size>=4'}]})()`), [true, true]);
+  // hover preview: an event, only for a mouse
+  await ev(`window.__h=[];for(const t of ['ui:previewstart','ui:previewend'])document.addEventListener(t,e=>window.__h.push(t.slice(3)+':'+e.detail.hover+':'+(e.target===e.detail.thumb)))`);
+  const th = await ev(`(()=>{const b=document.querySelector('.ui-card-media .ui-thumb').getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]})()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: th[0], y: th[1] }); await sleep(100);
+  const early = await ev(`window.__h.length`);
+  await sleep(350);
+  const started = await ev(`window.__h.slice()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 700 }); await sleep(150);
+  const ended = await ev(`window.__h.slice()`);
+  if (label === '1280') {
+    check('1280 media: hovering the thumb rests, then ui:previewstart; leaving it ui:previewend', [early, started, ended], [0, ['previewstart:/img/1:true'], ['previewstart:/img/1:true', 'previewend:/img/1:true']]);
+  } else {
+    check('390 media: a touch screen fires no preview events', [started, ended], [[], []]);
+  }
+}
+
+// -- progress bar, stat grid, small charts
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/stats');
+  check(label + ' bars: width is the share of the bar, capped at 100%', await ev(`(()=>{const w=[...document.querySelectorAll('#bars .ui-bar:not(.ui-bar-lg)')].map(b=>Math.round(100*b.firstElementChild.getBoundingClientRect().width/b.getBoundingClientRect().width));return w})()`), [40, 72, 91, 100]);
+  check(label + ' bars: a progressbar with its value; tones are the status colours', await ev(`(()=>{const b=document.querySelectorAll('#bars .ui-bar:not(.ui-bar-lg)');const col=(el)=>getComputedStyle(el.firstElementChild).backgroundColor;const probe=(v)=>{const d=document.createElement('i');d.style.color='var(--'+v+')';document.body.appendChild(d);const c=getComputedStyle(d).color;d.remove();return c};return [b[0].getAttribute('role'), b[0].getAttribute('aria-valuenow'), col(document.querySelector('#bar-ok .ui-bar'))===probe('ok'), col(b[0])===probe('violet')]})()`), ['progressbar', '40', true, true]);
+  check(label + ' bars: segments sit side by side, 30 + 20 + 10 percent, 12px tall', await ev(`(()=>{const b=document.querySelector('.ui-bar-lg'),r=b.getBoundingClientRect();return [[...b.children].map(c=>Math.round(100*c.getBoundingClientRect().width/r.width)), Math.round(r.height)]})()`), [[30, 20, 10], 12]);
+  check(label + ' stats: four tiles in a grid inside the page, ' + (label === '390' ? 'two or three across' : 'four across'), await ev(`(()=>{const t=[...document.querySelectorAll('#stats .stat')],tops=new Set(t.map(x=>Math.round(x.getBoundingClientRect().top))),cols=t.length/tops.size;return [t.length, ${label === '390' ? 'cols>=2&&cols<=3' : 'cols===4'}, document.documentElement.scrollWidth<=innerWidth, t.every(x=>x.getBoundingClientRect().right<=innerWidth)]})()`), [4, true, true, true]);
+  check(label + ' stats: the unit is small and muted, the note sits under the label', await ev(`(()=>{const v=document.querySelector('#stats .v'),s=v.querySelector('small'),em=document.querySelector('#stats em');return [parseFloat(getComputedStyle(s).fontSize)<parseFloat(getComputedStyle(v).fontSize)*0.7, em.getBoundingClientRect().top>=document.querySelector('#stats .l').getBoundingClientRect().bottom-1]})()`), [true, true]);
+  check(label + ' charts: scale to the card, never past it, no sideways scroll', await ev(`(()=>{const c=document.querySelector('#charts').getBoundingClientRect();return [[...document.querySelectorAll('#charts svg')].every(s=>{const r=s.getBoundingClientRect();return r.left>=c.left-0.5&&r.right<=c.right+0.5&&r.height>60}), document.documentElement.scrollWidth<=innerWidth]})()`), [true, true]);
+  check(label + ' charts: lines use the --chart-N tokens, one gap breaks the line, the threshold is dashed', await ev(`(()=>{const probe=(v)=>{const d=document.createElement('i');d.style.color='var(--'+v+')';document.body.appendChild(d);const c=getComputedStyle(d).color;d.remove();return c};const g=document.querySelector('[data-chart="1"] svg');const lines=g.querySelectorAll('g.ui-c1 polyline'),l2=g.querySelectorAll('g.ui-c2 polyline');return [lines.length, getComputedStyle(lines[0]).stroke===probe('chart-1'), getComputedStyle(l2[0]).stroke===probe('chart-2'), getComputedStyle(g.querySelector('.ui-chart-threshold')).strokeDasharray!=='none', getComputedStyle(g.querySelector('.ui-chart-grid')).stroke===probe('chart-grid')]})()`), [2, true, true, true, true]);
+  check(label + ' charts: axis numbers carry the unit, the x labels are first and last, it is named', await ev(`(()=>{const g=document.querySelector('[data-chart="1"] svg');const t=[...g.querySelectorAll('.ui-chart-axis')].map(x=>x.textContent);return [t.slice(0,3), t.includes('1 dic'), t.includes('12 dic'), g.getAttribute('role'), g.getAttribute('aria-label')]})()`), [['0%', '50%', '100%'], true, true, 'img', 'Humedad y luz, diciembre']);
+  check(label + ' charts: an area has a fill, bars are drawn from zero', await ev(`(()=>{const a=document.querySelector('[data-chart="2"] .ui-chart-area'),b=document.querySelectorAll('[data-chart="3"] .ui-chart-bar');return [!!a, +getComputedStyle(a).fillOpacity<0.3, b.length, getComputedStyle(b[0]).fill!==getComputedStyle(b[5]).fill]})()`), [true, true, 10, true]);
+  check(label + ' charts: a sparkline is at most 120px wide, inside its tile, with a dot on the last value', await ev(`(()=>{const s=document.querySelector('#spark svg');const r=s.getBoundingClientRect(),t=s.closest('.stat').getBoundingClientRect();return [r.width<=120.5&&r.right<=t.right&&(r.width>=119||r.width>60), s.classList.contains('ui-spark'), s.querySelectorAll('.ui-chart-dot').length, s.querySelectorAll('.ui-chart-axis, .ui-chart-grid').length, s.getAttribute('aria-hidden')]})()`), [true, true, 1, 0, 'true']);
+}
+
+// -- collapsible section
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/kit');
+  check(label + ' disclosure: shut by default, a 44px summary with one chevron', await ev(`(()=>{const d=document.getElementById('disc'),s=d.querySelector('summary');return [d.open, Math.round(s.getBoundingClientRect().height)>=44, getComputedStyle(s,'::after').content!=='none', getComputedStyle(s).listStyleType]})()`), [false, true, true, 'none']);
+  await ev(`document.querySelector('#disc summary').click()`); await sleep(250);
+  check(label + ' disclosure: a tap opens it and turns the chevron', await ev(`(()=>{const d=document.getElementById('disc');return [d.open, getComputedStyle(d.querySelector('summary'),'::after').transform!=='none', d.querySelector('p').getBoundingClientRect().height>0, document.documentElement.scrollWidth<=innerWidth]})()`), [true, true, true, true]);
+}
+await desk();
+
+// -- the script's own words follow <html lang>: English by default, Spanish for es
+await desk();
+for (const [url, undo, lang] of [['/kit?lang=en', 'Undo', 'en'], ['/kit', 'Deshacer', 'es']]) {
+  await nav('http://127.0.0.1:8199' + url);
+  check(`lang ${lang}: a toast's undo button is ${undo}`, await ev(`(()=>{trackerui.toast('x',{undo:()=>{}});return [document.documentElement.lang, document.querySelector('.ui-toast button').textContent]})()`), [lang, undo]);
+}
+await nav('http://127.0.0.1:8199/kit?lang=en');
+await ev(`document.documentElement.removeAttribute('lang');document.querySelectorAll('.ui-toast').forEach(t=>t.remove());trackerui.toast('x',{undo:()=>{}})`);
+check('no lang at all: English', await ev(`document.querySelector('.ui-toast button').textContent`), 'Undo');
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);

@@ -31,16 +31,17 @@
      reader walks all of it before reaching the content -- on a page of
      filter chips, dozens of stops. Visible only when focused. */}}
 <a class="skip-link" href="#main">{{uiText .Layout.Lang "skip"}}</a>
-<header class="topbar{{if .Layout.NavIcons}} ui-nav-icons{{end}}">
+<header class="topbar{{if .Layout.NavLegacyIcons}} ui-nav-icons{{end}}{{if .Layout.NavWrap}} ui-nav-wrap{{end}}{{if .Layout.NavIconsPhone}} ui-nav-phone-icons{{end}}{{if and (index .Layout.ShortBrand 0) (not .Layout.NavLegacyIcons)}} ui-has-short{{end}}">
   {{with .Layout.Back}}<a class="topbar-back" href="{{.}}" aria-label="{{uiText $.Layout.Lang "back"}}">{{icon "back"}}</a>{{end}}
-  {{if .Layout.NavIcons}}{{$i := .Layout.Brand.Initials}}<a class="brand" href="{{or .Layout.Brand.Href "/"}}"
+  {{$i := .Layout.ShortBrand}}{{if index $i 0}}<a class="brand" href="{{or .Layout.Brand.Href "/"}}"
     ><span class="ui-brand-full">{{.Layout.Brand.Prefix}}<span class="accent">{{.Layout.Brand.Suffix}}</span></span
     ><span class="ui-brand-short" aria-hidden="true">{{index $i 0}}<span class="accent">{{index $i 1}}</span></span></a>
   {{else}}<a class="brand" href="{{or .Layout.Brand.Href "/"}}"
     >{{.Layout.Brand.Prefix}}<span class="accent">{{.Layout.Brand.Suffix}}</span></a>{{end}}
   <nav>
     {{range .Layout.Nav}}
-    {{if .Icon}}<a class="ui-nav-icon" href="{{.Href}}" aria-label="{{.Label}}" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}</a>
+    {{if and .Icon $.Layout.NavIconsPhone}}<a class="ui-nav-icon ui-nav-both" href="{{.Href}}" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}<span class="ui-nav-label">{{.Label}}</span></a>
+    {{else if and .Icon $.Layout.NavLegacyIcons}}<a class="ui-nav-icon" href="{{.Href}}" aria-label="{{.Label}}" title="{{.Label}}"{{if .Current}} aria-current="page"{{end}}>{{icon .Icon}}</a>
     {{else}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
     {{end}}
   </nav>
@@ -70,8 +71,8 @@
   <summary class="btn-icon" aria-label="{{or .Label (uiText $l "menu")}}">{{icon "menu"}}</summary>
   <div class="ui-menu-items">
     {{with .Email}}<p class="ui-menu-head">{{.}}</p>{{end}}
-    {{range .Links}}<a href="{{.Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
-    {{with .Logout}}<form method="post" action="{{.}}"><button type="submit">{{or $.Account.LogoutLabel (uiText $l "logout")}}</button></form>{{end}}
+    {{range .Links}}<a href="{{$.Rooted .Href}}"{{if .Current}} aria-current="page"{{end}}>{{.Label}}</a>{{end}}
+    {{with .Logout}}<form method="post" action="{{$.Rooted .}}"><button type="submit">{{or $.Account.LogoutLabel (uiText $l "logout")}}</button></form>{{end}}
   </div>
 </details>{{end}}{{end}}
 
@@ -145,3 +146,32 @@
   <button type="button" class="btn btn-ghost btn-sm" data-ui-passkey="register" data-ui-passkey-begin="{{.Begin "register"}}" data-ui-passkey-finish="{{.Finish "register"}}"{{with .Redirect}} data-ui-passkey-redirect="{{.}}"{{end}} data-ui-passkey-error="ui-passkey-error" data-ui-busy="{{uiText $l "waiting"}}">{{icon "key"}}{{uiText $l "addPasskey"}}</button>
   <p class="ui-form-error ui-note danger" id="ui-passkey-error" role="alert" hidden></p>{{end}}{{end}}
 </div>{{end}}
+
+{{/* A card in a media grid (a ui.MediaCard): {{template "ui-media-card" .}}
+     inside <div class="grid">. The thumbnail and the title are links; the
+     overlay buttons are siblings of the link, not inside it (a button in a link
+     is not valid and a tap would go to both). */}}
+{{define "ui-media-card"}}<article class="tile ui-card-media"{{with .ID}} data-ui-id="{{.}}"{{end}}{{with .Hover}} data-ui-hover="{{.}}"{{end}}>
+  <div class="ui-thumb" style="{{.RatioStyle}}">
+    {{if .Thumb}}<a class="ui-thumb-link" href="{{.Href}}" tabindex="-1" aria-hidden="true"><img src="{{.Thumb}}" alt="{{.Alt}}" loading="lazy" decoding="async"></a>
+    {{else}}<a class="ui-thumb-link" href="{{.Href}}" tabindex="-1" aria-hidden="true"></a>{{end}}
+    {{with .Starts}}<span class="ui-badges">{{range .}}<span class="badge{{with .Tone}} {{.}}{{end}}">{{.Text}}</span>{{end}}</span>{{end}}
+    {{with .Ends}}<span class="ui-badges ui-badges-end">{{range .}}<span class="badge{{with .Tone}} {{.}}{{end}}">{{.Text}}</span>{{end}}</span>{{end}}
+    {{with .Right}}<div class="ui-overlay">{{template "ui-overlay-btns" .}}</div>{{end}}
+    {{with .Left}}<div class="ui-overlay ui-overlay-start">{{template "ui-overlay-btns" .}}</div>{{end}}
+  </div>
+  <div class="ui-card-body">
+    <a class="ui-card-title ui-clamp-2" href="{{.Href}}">{{.Title}}</a>
+    {{with .Meta}}<p class="ui-card-meta">{{.}}</p>{{end}}
+  </div>
+</article>{{end}}
+
+{{define "ui-overlay-btns"}}{{range $o := .}}{{if .Action}}<form method="post" action="{{.Action}}" data-ui-fetch{{with .Key}} data-ui-pressed-key="{{.}}"{{end}}{{with .CountSel}} data-ui-count="{{.}}"{{end}}>
+  {{if .Toggle}}{{with .Field}}<input type="hidden" name="{{.}}" value="{{$o.Value}}" data-ui-toggle-input="1,0">{{end}}{{end}}
+  {{range $k, $v := .Fields}}<input type="hidden" name="{{$k}}" value="{{$v}}">{{end}}
+  <button type="submit" class="ui-overlay-btn{{with .Tone}} ui-{{.}}{{end}}"{{if .Toggle}} aria-pressed="{{.Pressed}}"{{with .LabelOn}} data-ui-label-on="{{.}}"{{end}} data-ui-label-off="{{.Label}}"{{end}} aria-label="{{.Name}}" title="{{.Name}}">{{icon .Icon}}</button>
+</form>{{else}}<a class="ui-overlay-btn{{with .Tone}} ui-{{.}}{{end}}" href="{{.Href}}" aria-label="{{.Name}}" title="{{.Name}}">{{icon .Icon}}</a>{{end}}{{end}}{{end}}
+
+{{/* A sign-out button on its own (a ui.SignOut), for a page without the layout:
+     {{template "ui-signout" .SignOut}}. A POST form; needs ui.css. */}}
+{{define "ui-signout"}}<form class="ui-signout" method="post" action="{{.URL}}"><button type="submit" class="btn btn-ghost btn-sm">{{icon "signout"}}{{.Text}}</button></form>{{end}}
