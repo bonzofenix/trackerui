@@ -981,6 +981,51 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
 .ui-item-panel.ui-skeleton { min-height: 120px; }
 @keyframes ui-shimmer { to { background-position: -200% 0; } }
 
+/* ---- Media card (ui-media-card) ---------------------------------------- */
+
+/* A card of a media grid: <div class="grid"> of article.tile.ui-card-media. The
+ * thumbnail has a fixed ratio (--ratio, 16/9 by default) so a grid does not
+ * jump as images load; the title is two lines at most; badges and buttons sit
+ * on the image. */
+.ui-card-media { position: relative; }
+.ui-card-media .ui-thumb { position: relative; aspect-ratio: var(--ratio, 16/9); background: var(--surface-2); overflow: hidden; }
+.ui-thumb-link { position: absolute; inset: 0; display: block; }
+.ui-thumb-link img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ui-card-body { padding: var(--s2) var(--s3) var(--s3); }
+.ui-card-title { display: -webkit-box; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+a.ui-card-title:hover { color: var(--violet-bright); }
+.ui-card-meta { margin: 2px 0 0; color: var(--muted); font-size: 0.85rem; white-space: nowrap;
+  overflow: hidden; text-overflow: ellipsis; }
+/* Two lines, then an ellipsis. On a row title (ui-item-title, one line by default) it lets the title wrap. */
+.ui-clamp-2 { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; white-space: normal; }
+
+/* Badges on the image: a dark glass so a light thumbnail does not lose them. */
+.ui-badges { position: absolute; left: var(--s2); bottom: var(--s2); display: flex; gap: var(--s1);
+  flex-wrap: wrap; max-width: calc(100% - var(--s4)); pointer-events: none; }
+.ui-badges-end { left: auto; right: var(--s2); }
+.ui-badges .badge { background: rgba(11, 11, 18, 0.78); color: var(--text); backdrop-filter: blur(4px); }
+.ui-badges .badge.accent { color: var(--violet-bright); }
+.ui-badges .badge.ok { color: var(--ok); }
+.ui-badges .badge.warn { color: var(--warn); }
+.ui-badges .badge.danger { color: var(--danger); }
+
+/* Buttons over the image, top right (top left with .ui-overlay-start): a heart, a like.
+ * 36px to look at, 44px to hit on a touch screen. aria-pressed draws it on. */
+.ui-overlay { position: absolute; top: var(--s2); right: var(--s2); display: flex; gap: var(--s1); z-index: 1; }
+.ui-overlay-start { right: auto; left: var(--s2); }
+.ui-overlay form { display: contents; }
+.ui-overlay-btn { position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; padding: 0; border: 0; border-radius: 50%; cursor: pointer;
+  background: rgba(11, 11, 18, 0.62); color: var(--text); backdrop-filter: blur(4px);
+  transition: background 140ms ease, color 140ms ease; }
+.ui-overlay-btn > svg { width: 18px; height: 18px; flex: none; }
+.ui-overlay-btn:hover { background: rgba(11, 11, 18, 0.88); }
+.ui-overlay-btn[aria-pressed="true"] { color: var(--violet-bright); }
+.ui-overlay-btn[aria-pressed="true"] > svg { fill: currentColor; }
+.ui-overlay-btn.ui-pink[aria-pressed="true"] { color: var(--pink); }
+.ui-overlay-btn:disabled { opacity: 0.5; cursor: default; }
+
 /* ---- Sheet ------------------------------------------------------------ */
 
 /* <dialog class="sheet">: a bottom sheet on a phone, a side panel on a wide
@@ -1143,6 +1188,7 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
 /* Touch targets: 44px on coarse pointers only, so desktop density is kept. */
 @media (pointer: coarse) {
   .btn-del { min-height: 44px; min-width: 44px; }
+  .ui-overlay-btn::after { content: ""; position: absolute; inset: -4px; }
   /* .btn-sm stays 32px tall; its tap area grows to 44px (7px past the 30px
    * padding box, above and below). */
   .btn-sm { position: relative; }

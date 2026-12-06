@@ -36,6 +36,7 @@
 //   ul[data-ui-expand=SEL]     a tap on a row opens its detail page's SEL in the row (?open=ID); ui:expanded / ui:collapsed
 //   form[data-ui-fetch]        posted with fetch: toggles (aria-pressed) that flip at once and roll back, parts of the
 //                           page swapped from the response (data-ui-refresh), data-ui-busy; ui:posted / ui:postfailed
+//   [data-ui-hover]            on a card: ui:previewstart / ui:previewend on its .ui-thumb while a mouse rests on it
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -1403,6 +1404,44 @@
   }
 
   document.querySelectorAll('[data-ui-expand]').forEach(Expand);
+
+  // ---- hover on a card's thumbnail ---------------------------------------------
+  // [data-ui-hover] on a card (ui-media-card, or your own): the pointer resting on its
+  // .ui-thumb for a moment (a mouse only; a touch screen has no hover) fires ui:previewstart
+  // on the thumb; leaving the thumb, ui:previewend. trackerui draws nothing: the app scrubs
+  // a sprite or plays a muted clip there. detail = {card, thumb, hover: the attribute's value}.
+  // data-ui-hover-delay (ms, on the card) changes the 250ms wait.
+
+  var hoverThumb = null, hoverTimer = 0, hoverOn = false;
+  function hoverDetail(th) {
+    var card = th.closest('[data-ui-hover]');
+    return {card: card, thumb: th, hover: card && card.getAttribute('data-ui-hover')};
+  }
+  function hoverEnd() {
+    clearTimeout(hoverTimer);
+    if (hoverThumb && hoverOn) {
+      hoverThumb.dispatchEvent(new CustomEvent('ui:previewend', {bubbles: true, detail: hoverDetail(hoverThumb)}));
+    }
+    hoverThumb = null; hoverOn = false;
+  }
+  document.addEventListener('mouseover', function (e) {
+    if (!e.target.closest || !window.matchMedia || !window.matchMedia('(hover: hover)').matches) return;
+    var th = e.target.closest('.ui-thumb');
+    var card = th && th.closest('[data-ui-hover]');
+    if (th === hoverThumb && card) return;
+    hoverEnd();
+    if (!card) return;
+    hoverThumb = th;
+    hoverTimer = setTimeout(function () {
+      hoverOn = true;
+      th.dispatchEvent(new CustomEvent('ui:previewstart', {bubbles: true, detail: hoverDetail(th)}));
+    }, parseInt(card.getAttribute('data-ui-hover-delay'), 10) || 250);
+  });
+  document.addEventListener('mouseout', function (e) {
+    if (hoverThumb && (!e.relatedTarget || !hoverThumb.contains(e.relatedTarget))) hoverEnd();
+  });
+  // A card that was removed or swapped under the pointer must not stay "hovered".
+  document.addEventListener('ui:refreshed', hoverEnd);
 
   // ---- open on load -----------------------------------------------------------
 

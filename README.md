@@ -559,6 +559,44 @@ A refusal toasts the answer's `errors[0]` (or `error`, `message`), else
 `trackerui.refresh(sel)` does the swap alone and returns a promise. `.btn-icon.ui-fill`
 draws a pressed toggle as a solid glyph (a heart, a star).
 
+### Media card (v0.7)
+
+tangotracker's and videotracker's clips, phototracker's tiles, loops' loops: a
+thumbnail, a two-line title, a meta line, badges and buttons on the image.
+
+```go
+cards = append(cards, ui.MediaCard{
+	ID: "7", Href: "/v/7", Title: c.Title, Meta: "3:42 · Juan y Ana", Thumb: "/thumb/7.jpg",
+	Ratio: "16/9",   // "1/1", "4/3"; default 16/9; the grid does not jump as images load
+	Hover: "/sprite/7.jpg", // the app's key for a hover preview; becomes data-ui-hover
+	Badges: []ui.Badge{{Text: "Nuevo", Tone: "accent"}, {Text: "3:42", End: true}},
+	Overlays: []ui.Overlay{{Icon: "heart", Label: "Favorito", LabelOn: "Quitar de favoritos",
+		Action: "/v/7/heart", Toggle: true, Pressed: c.Hearted, Field: "on", Key: "hearted", Tone: "pink"}},
+})
+```
+```html
+<div class="grid">{{range .Cards}}{{template "ui-media-card" .}}{{end}}</div>
+```
+
+- `.tile.ui-card-media` > `.ui-thumb` (aspect ratio from `--ratio`, `img` lazy,
+  `object-fit: cover`) + `.ui-card-body` (`a.ui-card-title.ui-clamp-2`,
+  `.ui-card-meta`). `.ui-clamp-2` is a utility: two lines, then an ellipsis; on
+  a list row's `.ui-item-title` it lets the title wrap (loops).
+- Badges: `.ui-badges` bottom left, `.ui-badges-end` bottom right, dark glass
+  over the image, tones as `.badge` (`accent`, `ok`, `warn`, `danger`).
+- Overlays: `.ui-overlay` top right (`.ui-overlay-start` top left),
+  `.ui-overlay-btn` 36px (a 44px target on touch). A `Toggle` is a
+  `data-ui-fetch` form: it flips at once, draws solid when on (`Tone: "pink"`
+  for a heart), rolls back with a toast on a refusal; `CountSel` moves a counter
+  with it. `Href` makes it a link. The buttons are siblings of the thumbnail
+  link, never inside it.
+- A card with more (a progress bar, a menu) uses the same classes in its own
+  markup; the Go struct is a convenience.
+- **Hover preview stays in the app.** With `data-ui-hover` on the card, a mouse
+  resting on the thumb for 250ms (`data-ui-hover-delay`) fires `ui:previewstart`
+  on `.ui-thumb`, leaving it `ui:previewend`; `detail` = `{card, thumb, hover}`.
+  A touch screen fires neither. Scrub a sprite or play a muted clip there.
+
 ### Notes, code, links, colours (v0.6)
 
 - `<p class="ui-note ok" role="status">Guardado.</p>`, `.ui-note.danger` with

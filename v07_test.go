@@ -2,8 +2,10 @@ package ui_test
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	ui "github.com/bonzofenix/trackerui"
 )
@@ -116,5 +118,73 @@ func TestFetchForms(t *testing.T) {
 	}
 	if !strings.Contains(css(t), `.btn-icon.ui-fill[aria-pressed="true"] > svg { fill: currentColor; }`) {
 		t.Error("a pressed .btn-icon.ui-fill is not drawn solid")
+	}
+}
+
+type cardPage struct {
+	Layout ui.Layout
+	Cards  []ui.MediaCard
+}
+
+func renderCards(t *testing.T, cards ...ui.MediaCard) string {
+	t.Helper()
+	fsys := fstest.MapFS{"templates/m.html": &fstest.MapFile{Data: []byte(
+		`{{define "content"}}<div class="grid">{{range .Cards}}{{template "ui-media-card" .}}{{end}}</div>{{end}}`)}}
+	r, err := ui.NewRenderer(fsys, "templates", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sb strings.Builder
+	if err := r.Render(&sb, "m", cardPage{Cards: cards}); err != nil {
+		t.Fatal(err)
+	}
+	return sb.String()
+}
+
+func TestMediaCard(t *testing.T) {
+	out := renderCards(t, ui.MediaCard{ID: "7", Href: "/v/7", Title: "Vals <b>", Meta: "3:42", Thumb: "/t/7.jpg", Hover: "/s/7.jpg",
+		Badges: []ui.Badge{{Text: "Nuevo", Tone: "accent"}, {Text: "3:42", End: true}},
+		Overlays: []ui.Overlay{{Icon: "heart", Label: "Favorito", LabelOn: "Quitar", Action: "/v/7/heart", Toggle: true, Pressed: true,
+			Field: "on", Key: "hearted", Tone: "pink", CountSel: "#n", Fields: map[string]string{"back": "list"}}, {Icon: "download", Label: "Bajar", Href: "/v/7.mp4", Start: true}}})
+	for _, want := range []string{
+		`<article class="tile ui-card-media" data-ui-id="7" data-ui-hover="/s/7.jpg">`,
+		`<div class="ui-thumb" style="--ratio:16/9">`,
+		`<img src="/t/7.jpg" alt="" loading="lazy" decoding="async">`,
+		`<span class="ui-badges"><span class="badge accent">Nuevo</span></span>`,
+		`<span class="ui-badges ui-badges-end"><span class="badge">3:42</span></span>`,
+		`<form method="post" action="/v/7/heart" data-ui-fetch data-ui-pressed-key="hearted" data-ui-count="#n">`,
+		`<input type="hidden" name="on" value="0" data-ui-toggle-input="1,0">`,
+		`<input type="hidden" name="back" value="list">`,
+		`aria-pressed="true" data-ui-label-on="Quitar" data-ui-label-off="Favorito" aria-label="Quitar"`,
+		`class="ui-overlay-btn ui-pink"`,
+		`<div class="ui-overlay ui-overlay-start"><a class="ui-overlay-btn" href="/v/7.mp4" aria-label="Bajar"`,
+		`<a class="ui-card-title ui-clamp-2" href="/v/7">Vals &lt;b&gt;</a>`,
+		`<p class="ui-card-meta">3:42</p>`,
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("media card lacks %s\n%s", want, out)
+		}
+	}
+	// the overlay buttons are never inside the card's links
+	if regexp.MustCompile(`(?s)<a [^>]*>[^<]*<(?:form|button)`).MatchString(strings.ReplaceAll(out, `<a class="ui-overlay-btn"`, `<i `)) {
+		t.Error("a button or form sits inside a link")
+	}
+	bad := renderCards(t, ui.MediaCard{Href: "/", Title: "x", Ratio: `1/1);background:url(//evil)`})
+	if !strings.Contains(bad, `style="--ratio:16/9"`) || strings.Contains(bad, "evil") {
+		t.Errorf("an unsafe Ratio must fall back: %s", bad)
+	}
+	sq := renderCards(t, ui.MediaCard{Href: "/", Title: "x", Ratio: "1/1"})
+	if !strings.Contains(sq, `style="--ratio:1/1"`) || strings.Contains(sq, "<img") || strings.Contains(sq, "ui-overlay") {
+		t.Errorf("a square card without an image or buttons: %s", sq)
+	}
+	c := css(t)
+	for _, want := range []string{`.ui-card-media .ui-thumb { position: relative; aspect-ratio: var(--ratio, 16/9)`, `.ui-clamp-2`, `-webkit-line-clamp: 2`,
+		`.ui-overlay-btn[aria-pressed="true"] > svg { fill: currentColor; }`, `.ui-badges-end`} {
+		if !strings.Contains(c, want) {
+			t.Errorf("ui.css lacks %s", want)
+		}
+	}
+	if !strings.Contains(js(t), "ui:previewstart") || !strings.Contains(js(t), "ui:previewend") {
+		t.Error("ui.js does not fire the hover events")
 	}
 }

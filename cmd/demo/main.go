@@ -47,6 +47,7 @@ type page struct {
 	Likes  []like
 	Liked  int
 	Log    []string
+	Cards  []ui.MediaCard
 }
 
 type like struct {
@@ -458,6 +459,56 @@ func main() {
 		fmu.Lock()
 		defer fmu.Unlock()
 		writeJSON(w, 200, oks)
+	})
+	// The media page: eight cards, a heart on each (the third is refused).
+	hearted := map[int]bool{2: true}
+	mux.HandleFunc("GET /media", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		defer fmu.Unlock()
+		var cards []ui.MediaCard
+		n := 0
+		for i := 1; i <= 8; i++ {
+			c := ui.MediaCard{ID: strconv.Itoa(i), Href: "/items/" + strconv.Itoa(i), Thumb: "/img/" + strconv.Itoa(i),
+				Title: all[i-1].Title, Meta: all[i-1].Meta,
+				Overlays: []ui.Overlay{{Icon: "heart", Label: "Favorito", LabelOn: "Quitar de favoritos", Action: "/media/heart/" + strconv.Itoa(i),
+					Toggle: true, Pressed: hearted[i], Field: "on", Key: "hearted", Tone: "pink", CountSel: "#hearts"}}}
+			if hearted[i] {
+				n++
+			}
+			switch i {
+			case 1:
+				c.Hover = "/img/1"
+				c.Badges = []ui.Badge{{Text: "Nuevo", Tone: "accent"}, {Text: "3:42", End: true}}
+			case 2:
+				c.Title = "Un título de vídeo largo que no cabe en una sola línea y se corta en la segunda con puntos suspensivos"
+				c.Badges = []ui.Badge{{Text: "Listo", Tone: "ok"}}
+			case 4:
+				c.Ratio = "1/1"
+				c.Thumb = ""
+				c.Overlays = append(c.Overlays, ui.Overlay{Icon: "download", Label: "Descargar", Href: "/img/4", Start: true})
+			}
+			cards = append(cards, c)
+		}
+		show(w, "media", page{Layout: layout(req, "Medios", "/media", ""), Cards: cards, Liked: n})
+	})
+	mux.HandleFunc("POST /media/heart/{id}", func(w http.ResponseWriter, req *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		id, _ := strconv.Atoi(req.PathValue("id"))
+		if id == 3 {
+			writeJSON(w, http.StatusConflict, map[string]any{"errors": []string{"No se pudo guardar el favorito"}})
+			return
+		}
+		fmu.Lock()
+		hearted[id] = req.PostFormValue("on") == "1"
+		on := hearted[id]
+		fmu.Unlock()
+		writeJSON(w, 200, map[string]any{"hearted": on})
+	})
+	mux.HandleFunc("POST /media/_reset", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		hearted = map[int]bool{2: true}
+		fmu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
 	})
 	mux.HandleFunc("GET /expand", func(w http.ResponseWriter, req *http.Request) {
 		show(w, "expand", page{Layout: layout(req, "Filas", "/expand", ""), Items: all[:8]})

@@ -531,6 +531,43 @@ for (const [label, setup] of [['390', phone], ['1280', desk]]) {
   check(label + ' fetch: no sideways scroll', await noScroll(), true);
 }
 
+// -- media card
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/kit');
+  await ev(`fetch('/media/_reset',{method:'POST'})`);
+  await nav('http://127.0.0.1:8199/media');
+  check(label + ' media: eight cards; thumbnails lazy; the thumbnail is the card\'s ratio (16/9, and 1/1 on the fourth)', await ev(`(()=>{const c=[...document.querySelectorAll('.ui-card-media')];const r=(i)=>{const b=c[i].querySelector('.ui-thumb').getBoundingClientRect();return Math.round(100*b.width/b.height)};return [c.length, c.filter(x=>x.querySelector('img')).every(x=>x.querySelector('img').loading==='lazy'), r(0), r(3)]})()`), [8, true, 178, 100]);
+  check(label + ' media: the long title stops at two lines', await ev(`(()=>{const t=document.querySelectorAll('.ui-card-title')[1],lh=parseFloat(getComputedStyle(t).lineHeight);return [Math.round(t.getBoundingClientRect().height/lh), t.scrollHeight>t.clientHeight+1, document.querySelectorAll('.ui-card-title')[0].getBoundingClientRect().height/lh<1.2]})()`), [2, true, true]);
+  check(label + ' media: badges sit on the image, start and end; the overlay is top right', await ev(`(()=>{const c=document.querySelector('.ui-card-media'),t=c.querySelector('.ui-thumb').getBoundingClientRect(),inside=(el)=>{const b=el.getBoundingClientRect();return b.left>=t.left-0.5&&b.right<=t.right+0.5&&b.top>=t.top-0.5&&b.bottom<=t.bottom+0.5};const s=c.querySelector('.ui-badges').getBoundingClientRect(),e=c.querySelector('.ui-badges-end').getBoundingClientRect(),o=c.querySelector('.ui-overlay-btn').getBoundingClientRect();return [inside(c.querySelector('.ui-badges')), inside(c.querySelector('.ui-badges-end')), s.left<e.left, inside(c.querySelector('.ui-overlay-btn')), o.right>t.right-16, o.top<t.top+16, Math.round(o.width)]})()`), [true, true, true, true, true, true, 36]);
+  check(label + ' media: a link overlay on the left of a card without an image', await ev(`(()=>{const c=document.querySelectorAll('.ui-card-media')[3],o=c.querySelector('.ui-overlay-start a.ui-overlay-btn');return [!!o, o.getAttribute('aria-label'), !!c.querySelector('img'), c.querySelector('.ui-thumb').getBoundingClientRect().height>100]})()`), [true, 'Descargar', false, true]);
+  check(label + ' media: the heart on the second card starts pressed, solid and pink', await ev(`(()=>{const b=document.querySelectorAll('.ui-card-media')[1].querySelector('.ui-overlay-btn');return [b.getAttribute('aria-pressed'), getComputedStyle(b.querySelector('svg')).fill!=='none', getComputedStyle(b).color, b.getAttribute('aria-label')]})()`), ['true', true, 'rgb(255, 93, 125)', 'Quitar de favoritos']);
+  const heart = (i) => `document.querySelectorAll('.ui-card-media')[${i}].querySelector('.ui-overlay-btn')`;
+  const n0 = Number(await ev(`document.getElementById('hearts').textContent`));
+  await ev(`${heart(0)}.click()`);
+  check(label + ' media: tapping the heart flips it at once and moves the count', await ev(`[${heart(0)}.getAttribute('aria-pressed'), document.getElementById('hearts').textContent, ${heart(0)}.getAttribute('aria-label')]`), ['true', String(n0 + 1), 'Quitar de favoritos']);
+  await sleep(600);
+  check(label + ' media: the server agrees', await ev(`[${heart(0)}.getAttribute('aria-pressed'), document.querySelector('.ui-card-media form input').value]`), ['true', '0']);
+  await ev(`${heart(2)}.click()`); await sleep(700);
+  check(label + ' media: a refused heart goes back with the server\'s reason in a toast', await ev(`[${heart(2)}.getAttribute('aria-pressed'), document.getElementById('hearts').textContent, [...document.querySelectorAll('.ui-toast-error')].map(t=>t.textContent).pop()]`), ['false', String(n0 + 1), 'No se pudo guardar el favorito']);
+  check(label + ' media: the heart is not inside the card\'s link', await ev(`document.querySelectorAll('.ui-card-media a .ui-overlay-btn').length`), 0);
+  check(label + ' media: no sideways scroll; ' + (label === '390' ? 'one column' : 'four or more columns'), await ev(`(()=>{const tops=new Set([...document.querySelectorAll('.ui-card-media')].map(c=>Math.round(c.getBoundingClientRect().top)));return [document.documentElement.scrollWidth<=innerWidth, ${label === '390' ? 'tops.size===8' : 'document.querySelectorAll(".ui-card-media").length/tops.size>=4'}]})()`), [true, true]);
+  // hover preview: an event, only for a mouse
+  await ev(`window.__h=[];for(const t of ['ui:previewstart','ui:previewend'])document.addEventListener(t,e=>window.__h.push(t.slice(3)+':'+e.detail.hover+':'+(e.target===e.detail.thumb)))`);
+  const th = await ev(`(()=>{const b=document.querySelector('.ui-card-media .ui-thumb').getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]})()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: th[0], y: th[1] }); await sleep(100);
+  const early = await ev(`window.__h.length`);
+  await sleep(350);
+  const started = await ev(`window.__h.slice()`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 700 }); await sleep(150);
+  const ended = await ev(`window.__h.slice()`);
+  if (label === '1280') {
+    check('1280 media: hovering the thumb rests, then ui:previewstart; leaving it ui:previewend', [early, started, ended], [0, ['previewstart:/img/1:true'], ['previewstart:/img/1:true', 'previewend:/img/1:true']]);
+  } else {
+    check('390 media: a touch screen fires no preview events', [started, ended], [[], []]);
+  }
+}
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);
