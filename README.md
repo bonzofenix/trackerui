@@ -597,6 +597,38 @@ cards = append(cards, ui.MediaCard{
   on `.ui-thumb`, leaving it `ui:previewend`; `detail` = `{card, thumb, hover}`.
   A touch screen fires neither. Scrub a sprite or play a muted clip there.
 
+### Progress bar, stat grid, small charts (v0.7)
+
+```html
+{{bar .Done .Total "ok"}}   <!-- value, max, tone: "" (accent) "ok" "warn" "danger" "idle" -->
+<div class="ui-bar ui-bar-lg"><i style="width:30%"></i><i class="ok" style="width:20%"></i></div>   <!-- segments -->
+
+<div class="ui-stats">
+  <div class="stat"><div class="v">42<small>%</small></div><div class="l">Humedad</div><em>hace 3 h</em></div>
+</div>
+
+<div class="stat"><div class="v">74,2<small>kg</small></div>{{sparkline .Weights}}</div>
+{{.Chart.SVG}}
+```
+
+- `.ui-bar` is 8px (`.ui-bar-lg` 12px), the fill an `<i>` whose width is its
+  share; several `<i>` sit side by side. `{{bar value max tone}}` (Go:
+  `ui.Bar`, `ui.BarSegments(max, ui.Segment{Value, Tone, Title}…)`) writes it with
+  `role="progressbar"`, capped at 100%.
+- `.ui-stats` is a grid of `.stat` tiles (auto-fit, 110px at least). In a tile,
+  `small` after the number is its unit and `em` a note under the label.
+- **Charts are drawn on the server** as inline SVG in the `--chart-*` tokens
+  (so they follow the palette and need no script or library). `ui.Sparkline(vals)`
+  (`{{sparkline vals}}`) is a bare 120x32 line with a dot on the last value;
+  `ui.Chart{…}.SVG()` is the small chart: `Series` (`Name`, `Values`, `Tone` 1-6;
+  `math.NaN()` is a gap), `Labels` (x labels, about five drawn), `Kind` `"line"`
+  (default), `"area"` or `"bars"`, `Unit`, `Min`/`Max` to pin the y range,
+  `Threshold` (a dashed limit), `Bare`, `Label` (its accessible name; unnamed it
+  is decorative), `Width`/`Height` (the viewBox, 320x120). It scales to its
+  container's width. A chart with no finite value is the empty string.
+- Series colours are `.ui-c1`…`.ui-c6` (`--chart-1`…`--chart-6`): never a
+  literal colour in an app's chart (plants' `advisor/page.go` has off-palette ones).
+
 ### Notes, code, links, colours (v0.6)
 
 - `<p class="ui-note ok" role="status">Guardado.</p>`, `.ui-note.danger` with

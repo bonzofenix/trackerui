@@ -1,6 +1,8 @@
 package ui_test
 
 import (
+	"fmt"
+	"math"
 	"os"
 	"regexp"
 	"strings"
@@ -124,6 +126,7 @@ func TestFetchForms(t *testing.T) {
 type cardPage struct {
 	Layout ui.Layout
 	Cards  []ui.MediaCard
+	Vals   []float64
 }
 
 func renderCards(t *testing.T, cards ...ui.MediaCard) string {
@@ -186,5 +189,106 @@ func TestMediaCard(t *testing.T) {
 	}
 	if !strings.Contains(js(t), "ui:previewstart") || !strings.Contains(js(t), "ui:previewend") {
 		t.Error("ui.js does not fire the hover events")
+	}
+}
+
+func TestBar(t *testing.T) {
+	got := string(ui.Bar(40, 100, "ok"))
+	want := `<div class="ui-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="40"><i class="ok" style="width:40.0%"></i></div>`
+	if got != want {
+		t.Errorf("Bar = %s", got)
+	}
+	if g := string(ui.Bar(150, 100, `x" onclick="y`)); !strings.Contains(g, `<i style="width:100.0%">`) || strings.Contains(g, "onclick") {
+		t.Errorf("an over-full bar is capped and an unknown tone is not echoed: %s", g)
+	}
+	if g := string(ui.Bar(5, 0, "")); !strings.Contains(g, `width:100.0%`) && !strings.Contains(g, `width:0.0%`) {
+		t.Errorf("zero max: %s", g)
+	}
+	if g := string(ui.Bar(-3, 10, "")); !strings.Contains(g, "width:0.0%") {
+		t.Errorf("a negative value is empty: %s", g)
+	}
+	seg := string(ui.BarSegments(100, ui.Segment{Value: 30}, ui.Segment{Value: 20, Tone: "ok", Title: `a "b"`}))
+	if strings.Count(seg, "<i") != 2 || !strings.Contains(seg, `title="a &#34;b&#34;"`) || !strings.Contains(seg, `width:20.0%`) {
+		t.Errorf("segments: %s", seg)
+	}
+	// reachable from a template
+	if out := renderCards2(t, `{{bar 1 4 "warn"}}`); !strings.Contains(out, `<i class="warn" style="width:25.0%">`) {
+		t.Errorf("bar is not a template func: %s", out)
+	}
+}
+
+func renderCards2(t *testing.T, body string) string {
+	t.Helper()
+	fsys := fstest.MapFS{"templates/m.html": &fstest.MapFile{Data: []byte(`{{define "content"}}` + body + `{{end}}`)}}
+	r, err := ui.NewRenderer(fsys, "templates", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var sb strings.Builder
+	if err := r.Render(&sb, "m", cardPage{Vals: []float64{1, 2}}); err != nil {
+		t.Fatal(err)
+	}
+	return sb.String()
+}
+
+func TestSparklineAndChart(t *testing.T) {
+	s := string(ui.Sparkline([]float64{1, 2, 3}))
+	for _, want := range []string{`<svg class="ui-chart ui-spark" viewBox="0 0 120 32" aria-hidden="true"`, `<g class="ui-c1">`,
+		`<polyline class="ui-chart-line" points="3.0,29.0 60.0,16.0 117.0,3.0"/>`, `<circle class="ui-chart-dot" cx="117.0" cy="3.0"`} {
+		if !strings.Contains(s, want) {
+			t.Errorf("sparkline lacks %s\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "ui-chart-grid") || strings.Contains(s, "<text") {
+		t.Error("a sparkline has no axes")
+	}
+	if ui.Sparkline(nil) != "" || ui.Sparkline([]float64{math.NaN()}) != "" {
+		t.Error("nothing to draw is nothing")
+	}
+	flat := string(ui.Sparkline([]float64{5, 5, 5}))
+	if strings.Contains(flat, "NaN") || strings.Contains(flat, "Inf") || !strings.Contains(flat, "polyline") {
+		t.Errorf("a flat series: %s", flat)
+	}
+	thr, lo, hi := 30.0, 0.0, 100.0
+	c := string(ui.Chart{Series: []ui.Series{{Name: "A <i>", Values: []float64{10, math.NaN(), 40, 50}}, {Values: []float64{20, 25, 30, 35}, Tone: 4}},
+		Labels: []string{"a", "b", "c", "d"}, Unit: "%", Min: &lo, Max: &hi, Threshold: &thr}.SVG())
+	for _, want := range []string{`viewBox="0 0 320 120"`, `role="img" aria-label="A &lt;i&gt;"`, `<g class="ui-c1">`, `<g class="ui-c4">`,
+		`<circle class="ui-chart-dot"`, // the lone point before the gap
+		`class="ui-chart-threshold"`, `>0%</text>`, `>100%</text>`, `>a</text>`, `>d</text>`} {
+		if !strings.Contains(c, want) {
+			t.Errorf("chart lacks %s\n%s", want, c)
+		}
+	}
+	if strings.Contains(c, "<i>") {
+		t.Error("series names are escaped")
+	}
+	bars := string(ui.Chart{Series: []ui.Series{{Values: []float64{3, 4}}}, Kind: "bars"}.SVG())
+	if strings.Count(bars, "<rect") != 2 || strings.Contains(bars, "polyline") {
+		t.Errorf("bars: %s", bars)
+	}
+	if a := string(ui.Chart{Series: []ui.Series{{Values: []float64{3, 4, 2}}}, Kind: "area"}.SVG()); !strings.Contains(a, "<polygon") {
+		t.Error("an area has a polygon")
+	}
+	// the colours are the tokens, not literals
+	css := css(t)
+	for i := 1; i <= 6; i++ {
+		if !strings.Contains(css, fmt.Sprintf(".ui-chart .ui-c%d { --c: var(--chart-%d); }", i, i)) {
+			t.Errorf("series colour %d is not a --chart token", i)
+		}
+	}
+	if strings.Contains(s+c+bars, "#") {
+		t.Error("a chart carries no literal colour")
+	}
+	if out := renderCards2(t, `{{sparkline .Vals}}`); out == "" {
+		t.Error("sparkline is a template func")
+	}
+}
+
+func TestStatGridStyles(t *testing.T) {
+	c := css(t)
+	for _, want := range []string{`.ui-stats { display: grid;`, `.stat .v small`, `.stat em`, `.ui-bar-lg`, `.ui-bar > i.warn`} {
+		if !strings.Contains(c, want) {
+			t.Errorf("ui.css lacks %s", want)
+		}
 	}
 }

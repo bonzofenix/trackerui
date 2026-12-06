@@ -134,7 +134,7 @@ func TestPatternNamesAreNamespaced(t *testing.T) {
 			n != "behind" && n != "leaving" && n != "yes" && n != "no" && n != "minor" && n != "done" &&
 			n != "ok" && n != "danger" && n != "invalid" && n != "accent" && n != "slot" &&
 			// The base components, named as context (.ui-reveal-row .btn), not defined here.
-			n != "warn" && n != "btn" && n != "badge" {
+			n != "warn" && n != "btn" && n != "badge" && n != "idle" && n != "stat" && n != "v" {
 			t.Errorf("pattern class .%s is not namespaced", n)
 		}
 	}

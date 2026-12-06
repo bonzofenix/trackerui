@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -48,6 +49,7 @@ type page struct {
 	Liked  int
 	Log    []string
 	Cards  []ui.MediaCard
+	Charts []ui.Chart
 }
 
 type like struct {
@@ -509,6 +511,22 @@ func main() {
 		hearted = map[int]bool{2: true}
 		fmu.Unlock()
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, req *http.Request) {
+		nan := math.NaN()
+		thr := 30.0
+		lo, hi := 0.0, 100.0
+		charts := []ui.Chart{
+			{Series: []ui.Series{{Values: []float64{12, 14, 13, 18, 17, 22, 21, 26}}}, Bare: true},
+			{Series: []ui.Series{{Name: "Humedad", Values: []float64{62, 58, 51, 44, nan, 71, 68, 60, 52, 41, 33, 27}},
+				{Name: "Luz", Values: []float64{40, 44, 38, 50, 52, 49, 41, 45, 47, 50, 36, 39}}},
+				Labels: []string{"1 dic", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12 dic"}, Unit: "%", Min: &lo, Max: &hi, Threshold: &thr, Label: "Humedad y luz, diciembre"},
+			{Series: []ui.Series{{Name: "Peso", Values: []float64{74.2, 74.0, 73.8, 74.1, 73.6, 73.4, 73.5}}}, Kind: "area",
+				Labels: []string{"L", "M", "X", "J", "V", "S", "D"}, Unit: " kg"},
+			{Series: []ui.Series{{Name: "Kcal", Values: []float64{1800, 2100, 1650, 2300, 1900}}, {Name: "Objetivo", Values: []float64{2000, 2000, 2000, 2000, 2000}, Tone: 3}}, Kind: "bars",
+				Labels: []string{"L", "M", "X", "J", "V"}},
+		}
+		show(w, "stats", page{Layout: layout(req, "Cifras", "/stats", ""), Charts: charts})
 	})
 	mux.HandleFunc("GET /expand", func(w http.ResponseWriter, req *http.Request) {
 		show(w, "expand", page{Layout: layout(req, "Filas", "/expand", ""), Items: all[:8]})
