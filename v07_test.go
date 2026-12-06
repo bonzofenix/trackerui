@@ -114,7 +114,7 @@ func TestFetchForms(t *testing.T) {
 			t.Errorf("ui.js lacks %s", want)
 		}
 	}
-	if !strings.Contains(css(t), `.btn-icon.fill[aria-pressed="true"] > svg { fill: currentColor; }`) {
-		t.Error("a pressed .btn-icon.fill is not drawn solid")
+	if !strings.Contains(css(t), `.btn-icon.ui-fill[aria-pressed="true"] > svg { fill: currentColor; }`) {
+		t.Error("a pressed .btn-icon.ui-fill is not drawn solid")
 	}
 }

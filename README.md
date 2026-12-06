@@ -532,7 +532,7 @@ path. The request says `Accept: application/json, text/html;q=0.8`. A refused
 <!-- a toggle: flips at once, rolls back with an error toast if the server says no -->
 <form method="post" action="/clips/7/heart" data-ui-fetch data-ui-pressed-key="hearted" data-ui-count="#hearts">
   <input type="hidden" name="on" value="1" data-ui-toggle-input="1,0">
-  <button class="btn-icon fill" aria-pressed="false" aria-label="Favorito"
+  <button class="btn-icon ui-fill" aria-pressed="false" aria-label="Favorito"
     data-ui-label-off="Favorito" data-ui-label-on="Quitar de favoritos">{{icon "heart"}}</button>
 </form>
 
@@ -556,7 +556,7 @@ A refusal toasts the answer's `errors[0]` (or `error`, `message`), else
 "No se pudo guardar" / "Could not save" by `Layout.Lang`. Events on the form:
 `ui:posted` (`detail.status`, `detail.data`: the JSON answer or null) and
 `ui:postfailed` (`detail.status`, `detail.message`); `ui:refreshed` on each swapped part.
-`trackerui.refresh(sel)` does the swap alone and returns a promise. `.btn-icon.fill`
+`trackerui.refresh(sel)` does the swap alone and returns a promise. `.btn-icon.ui-fill`
 draws a pressed toggle as a solid glyph (a heart, a star).
 
 ### Notes, code, links, colours (v0.6)

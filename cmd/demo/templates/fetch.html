@@ -8,7 +8,7 @@
     <div class="ui-item-end">
       <form method="post" action="/fetch/like/{{.ID}}" data-ui-fetch data-ui-pressed-key="liked" data-ui-count="#liked-n">
         <input type="hidden" name="on" value="{{if .On}}0{{else}}1{{end}}" data-ui-toggle-input="1,0">
-        <button class="btn-icon fill" type="submit" aria-pressed="{{.On}}" aria-label="{{if .On}}Quitar like{{else}}Dar like{{end}}"
+        <button class="btn-icon ui-fill" type="submit" aria-pressed="{{.On}}" aria-label="{{if .On}}Quitar like{{else}}Dar like{{end}}"
           data-ui-label-off="Dar like" data-ui-label-on="Quitar like">{{icon "heart"}}</button>
       </form>
     </div>
