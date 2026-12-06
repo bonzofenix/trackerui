@@ -117,7 +117,8 @@ not-allowed cursor: a selection-gated Like still reads as violet, a busy
 The shapes every app is built from. `go run ./cmd/demo` serves all of them on
 fake data at http://127.0.0.1:8099 — that page is the reference, for authors and
 for UX reviews. `cmd/demo/check.mjs` drives it in headless Chrome and checks
-every `ui.js` behaviour; run it after touching the script. The rules behind them: cut what is not used, no hint or
+every `ui.js` behaviour; run it after touching the script (CI runs it on every
+PR, with `go test`, `go vet` and `gofmt`). The rules behind them: cut what is not used, no hint or
 instruction text, each thing shown once, actions inline as icons, edit in place,
 infer state instead of asking, undo instead of confirm, never numbered pages.
 
