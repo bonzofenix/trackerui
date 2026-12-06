@@ -1,0 +1,32 @@
+{{define "content"}}
+{{/* A deck of clips (v0.8): a <video> straight in the card, a caption under
+     it (title, a muted line, chips). Only the card on top plays. The heart on
+     a clip that already is a favourite answers {"undo": false}, so its Undo
+     puts the card back and posts nothing. */}}
+<div class="ui-head"><h1>Clips</h1><span class="ui-count" data-ui-deck-count data-ui-total="{{.Total}}">{{.Total}}</span></div>
+<section class="ui-deck" data-ui-deck aria-label="Clips para repasar">
+  <div class="ui-deck-stage" data-ui-deck-stage>
+    {{range .Items}}
+    <article class="ui-deck-card" data-ui-deck-card data-ui-id="{{.ID}}">
+      <video src="/clip.webm?{{.ID}}" muted loop playsinline preload="none" draggable="false" aria-label="{{.Title}}"></video>
+      <div class="ui-deck-caption">
+        <h2 class="ui-deck-title ui-clamp-2">{{.Title}}</h2>
+        <p class="ui-deck-sub">{{.Meta}}{{if .Done}} · ya es favorito{{end}}</p>
+        <p class="ui-deck-tags"><span class="chip">giros</span><span class="chip">abrazo</span></p>
+      </div>
+    </article>
+    {{end}}
+    <p class="ui-deck-empty" data-ui-deck-empty hidden>Nada para repasar</p>
+  </div>
+  {{with .Next}}<a href="{{.}}" data-ui-deck-more hidden></a>{{end}}
+  <div class="ui-deck-actions">
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-skip data-ui-swipe="left" data-ui-key="ArrowLeft n"
+            data-ui-stamp="Ahora no">{{icon "skip"}}<span class="ui-deck-label">Ahora no</span></button>
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-undo data-ui-key="u" disabled>{{icon "undo"}}<span class="ui-deck-label">Deshacer</span></button>
+    <button type="button" class="ui-deck-btn accent" data-ui-deck-action="/clips/{id}/fav" data-ui-undo="/clips/{id}/unfav"
+            data-ui-swipe="up" data-ui-key="ArrowUp f" data-ui-stamp="Favorito">{{icon "heart"}}<span class="ui-deck-label">Favorito</span></button>
+    <button type="button" class="ui-deck-btn yes" data-ui-deck-action="/clips/{id}/done" data-ui-undo="/clips/{id}/undone"
+            data-ui-swipe="right" data-ui-key="ArrowRight p" data-ui-stamp="Practicado">{{icon "check"}}<span class="ui-deck-label">Practicado</span></button>
+  </div>
+</section>
+{{end}}

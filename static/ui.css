@@ -883,6 +883,21 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
 .ui-deck-card[data-ui-lean="right"] { border-color: var(--ok); }
 .ui-deck-card[data-ui-lean="left"]  { border-color: var(--danger); }
 .ui-deck-card > img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
+/* A clip (v0.8): a <video muted loop playsinline preload="none"> straight in
+ * the card, framed like a picture on black. ui.js plays the card on top only,
+ * loads the one behind it and pauses the rest. */
+.ui-deck-card > video { display: block; width: 100%; height: 100%; object-fit: contain;
+  background: #000; pointer-events: none; }
+/* A caption under the picture or clip (v0.8): the media takes what the caption
+ * leaves, so both fit the card without scrolling. Title, a muted line, chips. */
+.ui-deck-card:has(> .ui-deck-caption) { overflow: hidden; }
+.ui-deck-card:has(> .ui-deck-caption) > :is(img, video) { flex: 1 1 0; min-height: 0; height: auto; }
+.ui-deck-caption { flex: none; padding: var(--s3) var(--s4); display: flex; flex-direction: column; gap: var(--s1); }
+.ui-deck-caption > * { margin: 0; }
+.ui-deck-title { font-size: 1rem; line-height: 1.3; font-weight: 600; }
+.ui-deck-sub { color: var(--muted); font-size: 0.85rem; }
+.ui-deck-tags { display: flex; flex-wrap: wrap; gap: var(--s1); }
+.ui-deck-tags .chip { cursor: default; pointer-events: none; min-height: 0; }  /* not a control: no 44px touch size */
 .ui-deck-body { padding: var(--s5); display: flex; flex-direction: column; gap: var(--s2); }
 .ui-deck-body > * { margin: 0; }
 .ui-deck-empty { position: absolute; inset: 0; display: flex; align-items: center;

@@ -4,6 +4,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/rand"
 	"embed"
 	"encoding/base64"
@@ -27,6 +28,11 @@ import (
 
 //go:embed templates/*.html
 var tmplFS embed.FS
+
+// clip is the clip deck's video: two seconds of test card, VP9, 8 KB.
+//
+//go:embed clip.webm
+var clip []byte
 
 type item struct {
 	ID    int
@@ -275,6 +281,20 @@ func main() {
 		l := layout(req, "Fotos", "/deck", "")
 		l.Search = nil
 		show(w, "deck", page{Layout: l, Items: items, Next: next, Total: total})
+	})
+	// The clip deck: a video per card; a clip whose id is 1 more than a
+	// multiple of 3 already is a favourite (its heart answers {"undo": false}).
+	mux.HandleFunc("GET /clips", func(w http.ResponseWriter, req *http.Request) {
+		items, next, total := slice(req)
+		for i := range items {
+			items[i].Done = items[i].ID%3 == 1
+		}
+		l := layout(req, "Clips", "/clips", "")
+		l.Search = nil
+		show(w, "clips", page{Layout: l, Items: items, Next: next, Total: total})
+	})
+	mux.HandleFunc("GET /clip.webm", func(w http.ResponseWriter, req *http.Request) {
+		http.ServeContent(w, req, "clip.webm", time.Time{}, bytes.NewReader(clip))
 	})
 	mux.HandleFunc("GET /img/{id}", func(w http.ResponseWriter, req *http.Request) {
 		id, _ := strconv.Atoi(req.PathValue("id"))
@@ -581,6 +601,17 @@ func main() {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /clips/{id}/{action}", func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		posts = append(posts, req.URL.Path)
+		mu.Unlock()
+		id, _ := strconv.Atoi(req.PathValue("id"))
+		if req.PathValue("action") == "fav" && id%3 == 1 {
+			writeJSON(w, 200, map[string]any{"hearted": true, "undo": false})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("POST /items/{id}/{action}", func(w http.ResponseWriter, req *http.Request) {
 		if req.PathValue("id") == "1" && req.PathValue("action") == "keep" {
