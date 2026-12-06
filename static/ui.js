@@ -1109,7 +1109,7 @@
   document.querySelectorAll('ul[data-ui-sort], ol[data-ui-sort]').forEach(Sort);
 
   // ---- row that opens in place ------------------------------------------------
-  // <ul class="ui-list" data-ui-expand="[data-detail]">: a tap on a row fetches the
+  // <ul class="ui-list" data-ui-expand="[data-ui-detail]">: a tap on a row fetches the
   // page its title link points at, takes the first SEL from it and mounts that in
   // the row (div.ui-item-panel, with a shimmer while it loads). One row is open at a
   // time; the open one is kept in the URL (?open=ID; data-ui-expand-param renames it),

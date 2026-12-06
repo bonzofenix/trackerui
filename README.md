@@ -492,7 +492,7 @@ plants' plant rows and 3d-models' print rows: a tap fetches the row's page and
 mounts a part of it under the row. One open at a time, kept in the URL.
 
 ```html
-<ul class="ui-list" id="plants" data-ui-expand="[data-detail]">
+<ul class="ui-list" id="plants" data-ui-expand="[data-ui-detail]">
   <li class="ui-item" data-ui-id="7">
     <div class="ui-item-main"><a class="ui-item-title" href="/plant/7">Monstera</a></div>
     <div class="ui-item-end"><span class="ui-chevron">{{icon "next"}}</span></div>
@@ -501,7 +501,7 @@ mounts a part of it under the row. One open at a time, kept in the URL.
 ```
 
 `data-ui-expand` is the selector pulled out of the fetched page (the first
-match; the page's own `[data-detail]` block is what the app already renders on
+match; the page's own `[data-ui-detail]` block is what the app already renders on
 its detail page, so there is no second template). The row needs `data-ui-id`
 and a title link (`data-ui-expand-link` names another). Then:
 
