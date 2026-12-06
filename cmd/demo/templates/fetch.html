@@ -1,0 +1,30 @@
+{{define "content"}}
+<div class="ui-head"><h1>Formularios con fetch</h1><span class="ui-count" id="liked-n">{{.Liked}}</span></div>
+<h2>Interruptores</h2>
+<ul class="ui-list" id="likes">
+  {{range .Likes}}
+  <li class="ui-item" data-ui-id="{{.ID}}">
+    <div class="ui-item-main"><span class="ui-item-title">{{.Name}}</span></div>
+    <div class="ui-item-end">
+      <form method="post" action="/fetch/like/{{.ID}}" data-ui-fetch data-ui-pressed-key="liked" data-ui-count="#liked-n">
+        <input type="hidden" name="on" value="{{if .On}}0{{else}}1{{end}}" data-ui-toggle-input="1,0">
+        <button class="btn-icon fill" type="submit" aria-pressed="{{.On}}" aria-label="{{if .On}}Quitar like{{else}}Dar like{{end}}"
+          data-ui-label-off="Dar like" data-ui-label-on="Quitar like">{{icon "heart"}}</button>
+      </form>
+    </div>
+  </li>
+  {{end}}
+</ul>
+<h2>Cambiar partes de la página</h2>
+<div id="log" data-ui-refresh>
+  <p class="muted">{{len .Log}} entradas</p>
+  <ul class="ui-list">{{range .Log}}<li class="ui-item"><div class="ui-item-main"><span class="ui-item-title">{{.}}</span></div></li>{{end}}</ul>
+</div>
+<div class="ui-form-actions">
+  <form method="post" action="/fetch/add" data-ui-fetch data-ui-refresh="#log" data-ui-toast="Añadida">
+    <button class="btn btn-sm" type="submit" id="add" data-ui-busy="Añadiendo…">{{icon "plus"}}Añadir</button></form>
+  <form method="post" action="/fetch/ping" data-ui-fetch data-ui-refresh><button class="btn btn-sm btn-ghost" type="submit" id="ping">Ping</button></form>
+  <form method="post" action="/fetch/ok" data-ui-fetch data-ui-confirm="¿Seguro?"><button class="btn btn-sm btn-ghost" type="submit" id="sure">Con confirmación</button></form>
+  <form method="post" action="/fetch/ok" data-ui-fetch data-ui-remove="li" id="gone-f"><button class="btn-del" type="submit" id="gone">Quitar</button></form>
+</div>
+{{end}}

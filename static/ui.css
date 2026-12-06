@@ -653,6 +653,8 @@ tbody tr:last-child td { border-bottom: none; }
 .btn-icon:disabled { opacity: 0.4; cursor: default; background: transparent; }
 /* A toggle icon (pin, on Kindle, favourite): aria-pressed carries the state. */
 .btn-icon[aria-pressed="true"] { color: var(--violet-bright); }
+/* A toggle drawn as a solid glyph when on (a heart, a star): class "fill" on the button. */
+.btn-icon.fill[aria-pressed="true"] > svg { fill: currentColor; }
 
 /* The way back is always on screen: a home-screen app has no browser back. */
 .topbar .topbar-back {

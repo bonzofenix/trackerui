@@ -34,6 +34,8 @@
 //   [data-ui-copy-text=TEXT]   copies TEXT. The button says "Copiado" for a moment.
 //   [data-ui-passkey]          loads ui-passkey.js from next to this file (the ceremony)
 //   ul[data-ui-expand=SEL]     a tap on a row opens its detail page's SEL in the row (?open=ID); ui:expanded / ui:collapsed
+//   form[data-ui-fetch]        posted with fetch: toggles (aria-pressed) that flip at once and roll back, parts of the
+//                           page swapped from the response (data-ui-refresh), data-ui-busy; ui:posted / ui:postfailed
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -1108,6 +1110,208 @@
 
   document.querySelectorAll('ul[data-ui-sort], ol[data-ui-sort]').forEach(Sort);
 
+  // ---- forms posted with fetch ------------------------------------------------
+  // form[data-ui-fetch]: a submit is sent with fetch, the page stays where it is.
+  // With no script the form posts and redirects as it always did, so the server
+  // keeps that path; a request from here says Accept: application/json first.
+  //   [aria-pressed] in the form (its submitter, else the first) is a toggle: it flips at once
+  //     (optimistic) and rolls back, with an error toast, if the server says no. The server's
+  //     {"pressed": bool} (data-ui-pressed-key renames it: "hearted") settles it. An
+  //     input[data-ui-toggle-input="WHEN_OFF,WHEN_ON"] carries the value to send next time;
+  //     data-ui-label-off / -on on the button reword its aria-label and title;
+  //     data-ui-count="SEL" on the form moves the number in SEL by one each way.
+  //   data-ui-refresh="SEL" (empty: every [data-ui-refresh][id]) swaps those parts of the page
+  //     for the same ones from the response (when it is the page) or from a refetch of this URL.
+  //   data-ui-remove="SEL" removes the closest SEL (a deleted row) once the server took it.
+  //   data-ui-toast="TEXT" says it worked. button[data-ui-busy] is disabled with its text swapped.
+  //   data-ui-confirm still asks first (it runs before this).
+  // ui:posted / ui:postfailed fire on the form (detail: data, status, message).
+  // trackerui.refresh(SEL) does the swap on its own and returns a promise.
+
+  function failText(el) { return es(el) ? 'No se pudo guardar' : 'Could not save'; }
+
+  function nodesOf(sel, root) {
+    var out = [];
+    (root || document).querySelectorAll(sel).forEach(function (n) { out.push(n); });
+    return out;
+  }
+
+  // keep puts the focus back where it was after the part around it was replaced:
+  // the same form's same kind of control, or the same id.
+  function focusTarget(root, active) {
+    if (!active || !root.contains(active)) return null;
+    return function (fresh) {
+      var t = null;
+      if (active.id) t = fresh.querySelector('#' + (window.CSS && CSS.escape ? CSS.escape(active.id) : active.id));
+      if (!t && active.form) {
+        var action = active.form.getAttribute('action');
+        var forms = fresh.querySelectorAll('form');
+        for (var i = 0; i < forms.length && !t; i++) {
+          if (forms[i].getAttribute('action') === action) {
+            t = forms[i].querySelector(active.tagName.toLowerCase() + (active.name ? '[name="' + active.name + '"]' : ''));
+          }
+        }
+      }
+      if (t && t.focus) t.focus();
+    };
+  }
+
+  function rebind(el) {
+    var l = [];
+    if (el.matches('[data-ui-sort]')) l.push(el);
+    nodesOf('[data-ui-sort]', el).forEach(function (n) { l.push(n); });
+    l.forEach(Sort);
+    var x = [];
+    if (el.matches('[data-ui-expand]')) x.push(el);
+    nodesOf('[data-ui-expand]', el).forEach(function (n) { x.push(n); });
+    x.forEach(Expand);
+  }
+
+  // swap replaces the parts matching sel with the same parts of doc. It reports
+  // whether every one had a counterpart: a page that lacks them (the sign-in
+  // page a dead session was sent to) is not a refresh.
+  function swap(sel, doc) {
+    var olds = nodesOf(sel || '[data-ui-refresh][id]');
+    if (!olds.length) return true;
+    var fresh = nodesOf(sel || '[data-ui-refresh][id]', doc);
+    var pairs = [];
+    for (var i = 0; i < olds.length; i++) {
+      var f = olds[i].id ? doc.getElementById(olds[i].id) : fresh[i];
+      if (!f) return false;
+      pairs.push([olds[i], f]);
+    }
+    pairs.forEach(function (p) {
+      var refocus = focusTarget(p[0], document.activeElement);
+      var n = document.adoptNode(p[1]);
+      p[0].parentNode.replaceChild(n, p[0]);
+      rebind(n);
+      if (refocus) refocus(n);
+      n.dispatchEvent(new CustomEvent('ui:refreshed', {bubbles: true, detail: {node: n}}));
+    });
+    return true;
+  }
+
+  function refresh(sel, doc) {
+    var src = doc ? Promise.resolve(doc) : fetchPage(location.href);
+    return src.then(function (d) {
+      if (!swap(sel, d)) { location.reload(); return false; }
+      return true;
+    });
+  }
+
+  function countBy(sel, delta) {
+    nodesOf(sel).forEach(function (n) {
+      var v = parseInt(n.textContent, 10);
+      if (!isNaN(v)) n.textContent = String(Math.max(0, v + delta));
+    });
+  }
+
+  // press sets a toggle to on/off everywhere it shows: the attribute, the value
+  // the form sends next, the label, the count.
+  function press(form, btn, on) {
+    var was = btn.getAttribute('aria-pressed') === 'true';
+    btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    nodesOf('input[data-ui-toggle-input]', form).forEach(function (i) {
+      var v = i.getAttribute('data-ui-toggle-input').split(',');
+      i.value = on ? v[1] : v[0];
+    });
+    var label = btn.getAttribute(on ? 'data-ui-label-on' : 'data-ui-label-off');
+    if (label) { btn.setAttribute('aria-label', label); btn.title = label; }
+    var count = form.getAttribute('data-ui-count');
+    if (count && was !== on) countBy(count, on ? 1 : -1);
+  }
+
+  function reason(res, data) {
+    if (data && typeof data === 'object') {
+      if (data.errors && data.errors.length) return String(data.errors[0]);
+      if (data.error) return String(data.error);
+      if (data.message) return String(data.message);
+    }
+    return '';
+  }
+
+  function post(form, submitter) {
+    if (form.uiFlight) return;
+    form.uiFlight = true;
+    var btn = submitter && submitter.form === form ? submitter : form.querySelector('button[type=submit], button:not([type])');
+    var tog = submitter && submitter.hasAttribute && submitter.hasAttribute('aria-pressed') ? submitter : form.querySelector('[aria-pressed]');
+    var was = tog ? tog.getAttribute('aria-pressed') === 'true' : false;
+    var key = form.getAttribute('data-ui-pressed-key') || 'pressed';
+
+    var fd = new FormData(form);
+    if (submitter && submitter.name && !fd.has(submitter.name)) fd.append(submitter.name, submitter.value);
+    // A button's formaction/formmethod/formenctype count only when it sets them: the
+    // properties answer with the page's own URL otherwise.
+    var own = function (n) { return submitter && submitter.hasAttribute && submitter.hasAttribute(n) ? submitter.getAttribute(n) : ''; };
+    var multi = (own('formenctype') || form.enctype) === 'multipart/form-data';
+    var method = (own('formmethod') || form.method || 'post').toUpperCase();
+    var url = own('formaction') ? submitter.formAction : form.action;
+    var init = {method: method, credentials: 'same-origin', headers: {'Accept': 'application/json, text/html;q=0.8'}};
+    var qs = new URLSearchParams(fd).toString();
+    if (method === 'GET') url += (url.indexOf('?') < 0 ? '?' : '&') + qs;
+    else if (multi) init.body = fd;
+    else { init.body = qs; init.headers['Content-Type'] = 'application/x-www-form-urlencoded'; }
+
+    // Optimistic: the toggle flips before the answer; busy text on the buttons.
+    if (tog) press(form, tog, !was);
+    var busy = nodesOf('button[data-ui-busy]', form);
+    busy.forEach(function (b) {
+      b.setAttribute('data-ui-idle', b.textContent);
+      b.textContent = b.getAttribute('data-ui-busy');
+      b.disabled = true;
+    });
+    form.setAttribute('aria-busy', 'true');
+
+    function done() {
+      form.uiFlight = false;
+      form.removeAttribute('aria-busy');
+      busy.forEach(function (b) {
+        if (b.hasAttribute('data-ui-idle')) { b.textContent = b.getAttribute('data-ui-idle'); b.removeAttribute('data-ui-idle'); }
+        b.disabled = false;
+      });
+    }
+    function fail(status, message) {
+      if (tog) press(form, tog, was);
+      var text = message || failText(form);
+      toast(text, {error: true});
+      form.dispatchEvent(new CustomEvent('ui:postfailed', {bubbles: true, detail: {status: status, message: text}}));
+    }
+
+    fetch(url, init).then(function (res) {
+      var ct = res.headers.get('Content-Type') || '';
+      var body = res.status === 204 ? Promise.resolve(null)
+        : ct.indexOf('json') >= 0 ? res.json().catch(function () { return null; })
+        : res.text();
+      return body.then(function (b) {
+        var data = b && typeof b === 'object' ? b : null;
+        var doc = typeof b === 'string' && ct.indexOf('html') >= 0 ? parse(b) : null;
+        if (!res.ok) { fail(res.status, reason(res, data)); done(); return; }
+        if (tog && data && typeof data[key] === 'boolean') press(form, tog, data[key]);
+        var rm = form.getAttribute('data-ui-remove');
+        var gone = rm && form.closest(rm);
+        if (gone && gone.parentNode) gone.parentNode.removeChild(gone);
+        var msg = form.getAttribute('data-ui-toast');
+        if (msg) toast(msg);
+        form.dispatchEvent(new CustomEvent('ui:posted', {bubbles: true, detail: {status: res.status, data: data}}));
+        done();
+        if (form.hasAttribute('data-ui-refresh')) {
+          var sel = form.getAttribute('data-ui-refresh');
+          // The response is the page when it has what is to be swapped (a redirect back
+          // to the list); otherwise the page is fetched again.
+          var from = doc && (sel ? doc.querySelector(sel) : doc.querySelector('[data-ui-refresh][id]')) ? doc : null;
+          return refresh(sel, from).catch(function () { location.reload(); });
+        }
+      });
+    }, function () { fail(0, ''); done(); });
+  }
+
+  document.addEventListener('submit', function (e) {
+    var form = e.target;
+    if (!form.matches || !form.matches('form[data-ui-fetch]') || e.defaultPrevented) return;
+    e.preventDefault();
+    post(form, e.submitter);
+  }, true);
+
   // ---- row that opens in place ------------------------------------------------
   // <ul class="ui-list" data-ui-expand="[data-ui-detail]">: a tap on a row fetches the
   // page its title link points at, takes the first SEL from it and mounts that in
@@ -1223,4 +1427,5 @@
   api.toast = toast;
   api.sort = Sort;
   api.expand = Expand;
+  api.refresh = refresh;
 })();

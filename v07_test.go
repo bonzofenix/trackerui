@@ -102,3 +102,19 @@ func TestExpandInPlace(t *testing.T) {
 		}
 	}
 }
+
+func TestFetchForms(t *testing.T) {
+	j := js(t)
+	for _, want := range []string{
+		`form[data-ui-fetch]`, `data-ui-refresh`, `data-ui-toggle-input`, `data-ui-pressed-key`, `data-ui-count`,
+		`data-ui-remove`, `ui:posted`, `ui:postfailed`, `ui:refreshed`, `api.refresh = refresh`,
+		`'application/json, text/html;q=0.8'`,
+	} {
+		if !strings.Contains(j, want) {
+			t.Errorf("ui.js lacks %s", want)
+		}
+	}
+	if !strings.Contains(css(t), `.btn-icon.fill[aria-pressed="true"] > svg { fill: currentColor; }`) {
+		t.Error("a pressed .btn-icon.fill is not drawn solid")
+	}
+}

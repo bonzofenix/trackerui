@@ -487,6 +487,50 @@ await ev(`document.querySelector('[data-ui-expand]').insertAdjacentHTML('beforee
 check('trackerui.expand(list) is safe to call again on a bound list', await ev(`document.querySelectorAll('[data-ui-expand]').length`), 1);
 await desk();
 
+// -- forms posted with fetch
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/kit');
+  await ev(`fetch('/fetch/_reset',{method:'POST'})`);
+  await nav('http://127.0.0.1:8199/fetch');
+  const press = (id) => `document.querySelector('#likes > li[data-ui-id="${id}"] button').getAttribute('aria-pressed')`;
+  const cnt = () => ev(`document.getElementById('liked-n').textContent`);
+  const base = Number(await cnt());
+  await ev(`window.__pf=[];document.addEventListener('ui:posted',e=>window.__pf.push('ok:'+e.detail.status));document.addEventListener('ui:postfailed',e=>window.__pf.push('fail:'+e.detail.message));document.querySelector('#likes > li[data-ui-id="a"] button').click()`);
+  check(label + ' fetch: the toggle flips before the server answers, the count moves, the value to send flips', await ev(`[${press('a')}, document.getElementById('liked-n').textContent, document.querySelector('#likes > li[data-ui-id="a"] input').value, document.querySelector('#likes > li[data-ui-id="a"] button').getAttribute('aria-label'), document.querySelector('#likes > li[data-ui-id="a"] form').getAttribute('aria-busy')]`), ['true', String(base + 1), '0', 'Quitar like', 'true']);
+  check(label + ' fetch: pressed is a solid glyph', await ev(`getComputedStyle(document.querySelector('#likes > li[data-ui-id="a"] svg')).fill`) !== 'none', true);
+  await ev(`document.querySelector('#likes > li[data-ui-id="a"] button').click()`);
+  check(label + ' fetch: a second tap while in flight is ignored', await ev(`${press('a')}`), 'true');
+  await sleep(700);
+  check(label + ' fetch: the server settled it (liked), no longer busy, ui:posted fired once', await ev(`[${press('a')}, document.querySelector('#likes > li[data-ui-id="a"] form').hasAttribute('aria-busy'), window.__pf]`), ['true', false, ['ok:200']]);
+  await ev(`document.querySelector('#likes > li[data-ui-id="b"] button').click()`); await sleep(700);
+  check(label + ' fetch: un-liking sends the other value and the count drops back', await ev(`[${press('b')}, document.getElementById('liked-n').textContent]`), ['false', String(base)]);
+  await ev(`document.querySelector('#likes > li[data-ui-id="c"] button').click()`);
+  check(label + ' fetch: an optimistic flip before a refusal', await ev(`${press('c')}`), 'true');
+  await sleep(700);
+  check(label + ' fetch: the refusal rolls the toggle, the count and the label back', await ev(`[${press('c')}, document.getElementById('liked-n').textContent, document.querySelector('#likes > li[data-ui-id="c"] button').getAttribute('aria-label'), document.querySelector('#likes > li[data-ui-id="c"] input').value, window.__pf.filter(x=>x.startsWith('fail'))]`), ['false', String(base), 'Dar like', '1', ['fail:No se puede dar like a la tercera']]);
+  check(label + ' fetch: the server\'s reason is in an error toast', await ev(`[...document.querySelectorAll('.ui-toast-error')].map(t=>t.textContent)`), ['No se puede dar like a la tercera']);
+  // refresh from the response (a redirect back to the page) and from a refetch
+  const rows = () => ev(`document.querySelectorAll('#log li').length`);
+  const r0 = await rows();
+  await ev(`window.__log=document.getElementById('log');document.getElementById('add').click()`);
+  check(label + ' fetch: busy text on the button while it posts', await ev(`[document.getElementById('add').textContent, document.getElementById('add').disabled]`), ['Añadiendo…', true]);
+  await sleep(900);
+  check(label + ' fetch: the log was swapped from the response, the button is back, a toast says so', await ev(`[document.querySelectorAll('#log li').length, window.__log.isConnected, document.getElementById('add')?.textContent, document.getElementById('add')?.disabled, [...document.querySelectorAll('.ui-toast:not(.ui-toast-error)')].map(t=>t.textContent).includes('Añadida')]`), [r0 + 1, false, 'Añadir', false, true]);
+  await ev(`document.getElementById('ping').click()`); await sleep(700);
+  check(label + ' fetch: a 204 swaps the [data-ui-refresh] parts from a refetch', await rows(), r0 + 2);
+  check(label + ' fetch: the page did not reload (a marker survives)', await ev(`!!window.__pf`), true);
+  // confirm runs first
+  const ok0 = await ev(`fetch('/fetch/_oks').then(r=>r.json())`);
+  await ev(`window.confirm=()=>false;document.getElementById('sure').click()`); await sleep(400);
+  check(label + ' fetch: a refused data-ui-confirm sends nothing', await ev(`fetch('/fetch/_oks').then(r=>r.json())`), ok0);
+  await ev(`window.confirm=()=>true;document.getElementById('sure').click()`); await sleep(400);
+  check(label + ' fetch: a confirmed one is sent', await ev(`fetch('/fetch/_oks').then(r=>r.json())`), ok0 + 1);
+  await ev(`document.getElementById('gone').click()`); await sleep(400);
+  check(label + ' fetch: data-ui-remove removes the closest match once it is taken', await ev(`document.getElementById('gone-f')===null`), false);
+  check(label + ' fetch: no sideways scroll', await noScroll(), true);
+}
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);

@@ -44,6 +44,15 @@ type page struct {
 	Icons  []string
 	SignIn ui.SignIn
 	Access ui.Access
+	Likes  []like
+	Liked  int
+	Log    []string
+}
+
+type like struct {
+	ID   string
+	Name string
+	On   bool
 }
 
 const perPage = 12
@@ -384,6 +393,71 @@ func main() {
 	})
 	mux.HandleFunc("GET /kit", func(w http.ResponseWriter, req *http.Request) {
 		show(w, "kit", page{Layout: layout(req, "Kit", "/kit", ""), Icons: ui.IconNames()})
+	})
+	// The fetch page: three likes (the third one always fails) and a log the
+	// forms add to; kept in memory like the rest of the demo.
+	var fmu sync.Mutex
+	likes := []like{{"a", "Primera", false}, {"b", "Segunda", true}, {"c", "Tercera (el servidor dice que no)", false}}
+	flog := []string{"Entrada 1"}
+	oks := 0 // POST /fetch/ok, counted: the confirm check reads it
+	mux.HandleFunc("GET /fetch", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		defer fmu.Unlock()
+		n := 0
+		for _, l := range likes {
+			if l.On {
+				n++
+			}
+		}
+		show(w, "fetch", page{Layout: layout(req, "Fetch", "/fetch", ""), Likes: append([]like(nil), likes...), Liked: n, Log: append([]string(nil), flog...)})
+	})
+	mux.HandleFunc("POST /fetch/like/{id}", func(w http.ResponseWriter, req *http.Request) {
+		time.Sleep(400 * time.Millisecond)
+		if req.PathValue("id") == "c" {
+			writeJSON(w, http.StatusConflict, map[string]any{"ok": false, "errors": []string{"No se puede dar like a la tercera"}})
+			return
+		}
+		fmu.Lock()
+		defer fmu.Unlock()
+		on := false
+		for i := range likes {
+			if likes[i].ID == req.PathValue("id") {
+				likes[i].On = req.PostFormValue("on") == "1"
+				on = likes[i].On
+			}
+		}
+		writeJSON(w, 200, map[string]any{"liked": on})
+	})
+	mux.HandleFunc("POST /fetch/add", func(w http.ResponseWriter, req *http.Request) {
+		time.Sleep(300 * time.Millisecond)
+		fmu.Lock()
+		flog = append(flog, fmt.Sprintf("Entrada %d", len(flog)+1))
+		fmu.Unlock()
+		http.Redirect(w, req, "/fetch", http.StatusSeeOther) // the no-script path; fetch follows it and gets the page
+	})
+	mux.HandleFunc("POST /fetch/ping", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		flog = append(flog, fmt.Sprintf("Ping %d", len(flog)+1))
+		fmu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /fetch/ok", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		oks++
+		fmu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /fetch/_reset", func(w http.ResponseWriter, req *http.Request) { // for check.mjs
+		fmu.Lock()
+		likes = []like{{"a", "Primera", false}, {"b", "Segunda", true}, {"c", "Tercera (el servidor dice que no)", false}}
+		flog = []string{"Entrada 1"}
+		fmu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("GET /fetch/_oks", func(w http.ResponseWriter, req *http.Request) {
+		fmu.Lock()
+		defer fmu.Unlock()
+		writeJSON(w, 200, oks)
 	})
 	mux.HandleFunc("GET /expand", func(w http.ResponseWriter, req *http.Request) {
 		show(w, "expand", page{Layout: layout(req, "Filas", "/expand", ""), Items: all[:8]})

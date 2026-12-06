@@ -501,8 +501,8 @@ mounts a part of it under the row. One open at a time, kept in the URL.
 ```
 
 `data-ui-expand` is the selector pulled out of the fetched page (the first
-match; the page's own `[data-ui-detail]` block is what the app already renders on
-its detail page, so there is no second template). The row needs `data-ui-id`
+match; it is what the app already renders on its detail page (plants'
+`[data-plant-detail]`), so there is no second template). The row needs `data-ui-id`
 and a title link (`data-ui-expand-link` names another). Then:
 
 - the row gets `.ui-open` and the link `aria-expanded`; the panel is
@@ -519,6 +519,45 @@ and a title link (`data-ui-expand-link` names another). Then:
   second. A list swapped in later: `trackerui.expand(list)`;
 - `.ui-chevron` turns down while the row is open; `.ui-skeleton` is the shimmer
   for any empty block waiting for content (give it a height).
+
+### Forms posted with fetch (v0.7)
+
+`form[data-ui-fetch]`: the submit is sent with fetch and the page stays put.
+With no script the form posts and redirects as before, so the server keeps that
+path. The request says `Accept: application/json, text/html;q=0.8`. A refused
+`data-ui-confirm` sends nothing (it runs first), and a submit button's
+`data-ui-busy` text shows while it is in flight.
+
+```html
+<!-- a toggle: flips at once, rolls back with an error toast if the server says no -->
+<form method="post" action="/clips/7/heart" data-ui-fetch data-ui-pressed-key="hearted" data-ui-count="#hearts">
+  <input type="hidden" name="on" value="1" data-ui-toggle-input="1,0">
+  <button class="btn-icon fill" aria-pressed="false" aria-label="Favorito"
+    data-ui-label-off="Favorito" data-ui-label-on="Quitar de favoritos">{{icon "heart"}}</button>
+</form>
+
+<!-- replace parts of the page: from the response, or from a refetch of this URL -->
+<div id="queue" data-ui-refresh>…</div>
+<form method="post" action="/books/3/sent" data-ui-fetch data-ui-refresh="#queue, #books">…</form>
+```
+
+| attribute | on | does |
+|---|---|---|
+| `aria-pressed` | the submitter, else the first in the form | the toggle; flipped before the answer, restored on a refusal |
+| `data-ui-pressed-key="hearted"` | the form | the answer's `{"hearted": true}` settles it (default key `pressed`) |
+| `data-ui-toggle-input="WHEN_OFF,WHEN_ON"` | a hidden input | its value follows the toggle, so the next post asks for the opposite |
+| `data-ui-label-off`, `-on` | the toggle | reword `aria-label` and `title` |
+| `data-ui-count="SEL"` | the form | the number in `SEL` moves by one with the toggle (and back) |
+| `data-ui-refresh="SEL"` | the form | after a 2xx, swap `SEL` (empty: every `[data-ui-refresh][id]`) for the same parts of the response when it is the page (a redirect back to the list), else of a refetch; sortable and expandable lists are re-bound, focus stays on the same control, a page without them (a sign-in page) reloads |
+| `data-ui-remove="SEL"` | the form | remove its closest `SEL` once the server took it (a deleted row) |
+| `data-ui-toast="TEXT"` | the form | say it worked |
+
+A refusal toasts the answer's `errors[0]` (or `error`, `message`), else
+"No se pudo guardar" / "Could not save" by `Layout.Lang`. Events on the form:
+`ui:posted` (`detail.status`, `detail.data`: the JSON answer or null) and
+`ui:postfailed` (`detail.status`, `detail.message`); `ui:refreshed` on each swapped part.
+`trackerui.refresh(sel)` does the swap alone and returns a promise. `.btn-icon.fill`
+draws a pressed toggle as a solid glyph (a heart, a star).
 
 ### Notes, code, links, colours (v0.6)
 
