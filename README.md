@@ -629,6 +629,12 @@ cards = append(cards, ui.MediaCard{
 - Series colours are `.ui-c1`…`.ui-c6` (`--chart-1`…`--chart-6`): never a
   literal colour in an app's chart (plants' `advisor/page.go` has off-palette ones).
 
+### Collapsible section (v0.7)
+
+`<details class="ui-disclosure"><summary>Lunes <span class="ui-count">3</span></summary>…</details>`:
+a 44px summary, one chevron that turns, no script. gymtracker's days,
+foodtracker's habit list, tangotracker's facets on a phone.
+
 ### Notes, code, links, colours (v0.6)
 
 - `<p class="ui-note ok" role="status">Guardado.</p>`, `.ui-note.danger` with
@@ -881,6 +887,95 @@ public mux where `ui.css`/`ui.js` are mounted by exact path.
 - **loops**: `Layout.Lang: "es"`; snooze is a deck action with `data-ui-body` and
   `{{icon "clock"}}`; the `app.js:79` `window.confirm` on a 409 `needs_confirm` goes (the
   deck asks and resends with `confirm: true`).
+
+## Moving an app to v0.7
+
+Additive: an app that bumps the pin and changes nothing keeps working. What it
+sees on the bump: `.stat .v small` (a unit) and `.stat em` (a note) are styled
+(an app rule of its own for them still wins, being loaded after), a tab with
+`aria-current="true"` is highlighted like `"page"`, and `person` `people`
+`signout` are icons. Everything else is behind a new name (`NavMode`,
+`Brand.Short`, `data-ui-expand`, `data-ui-fetch`, `.ui-card-media`, `.ui-bar`,
+`.ui-stats`, `.ui-disclosure`, `ui.Chart`) that no app uses yet. The audit's
+file:line refs are against the snapshots of 5 Dec; per app, all of it deletion:
+
+- **tangotracker**:
+  - top bar: delete `app.css:8-110` (nav icon masks and the `:root` data URIs),
+    `:1505-1526` (the wordmark's "TT") and `:1554-1563` (nav and slot on a
+    phone). Its icon nav is the v0.6 one and needs no `NavMode`; set
+    `Brand.Short: "TT"` only if the initials should differ. `NavMode: "icons"`
+    adds the labels on a desktop.
+  - `static/hearts.js` (124) and `static/drills.js` (110): the heart and the
+    drill become `<form method="post" action=… data-ui-fetch data-ui-pressed-key="hearted">` with
+    `aria-pressed` and an `input[data-ui-toggle-input="1,0"]`; the server keeps
+    answering JSON (`{"hearted": true}`) for `Accept: application/json`.
+  - `templates/_videocard.html` (72) becomes `{{template "ui-media-card" .Card}}`
+    (`ui.MediaCard`: badges, a heart `Overlay` with `Tone: "pink"`, a drill
+    `Overlay`); delete `app.css:200-247,666-760` (card, thumb, badges, `#ff5d7d`
+    overlays) and the clamp at `:222-224`. `static/hover.js` (159) stays; it
+    starts its sprite scrub on `ui:previewstart` and stops on `ui:previewend`
+    instead of binding mouse events on every card (`Card.Hover` = the sprite URL).
+  - `app.css:161-199` `.progress` becomes `{{bar done total ""}}` / `.ui-bar`.
+  - optional: the facets panel on a phone (`app.css:609-660`) as `details.ui-disclosure`.
+- **videotracker**:
+  - `app.js:667-705` (heart, rating posts): `data-ui-fetch` toggles (the
+    rating stays its own: it posts a value, not a flip, and uses `ui:posted`).
+  - `app.css:27-59,76-83` (`.vt-card`, `.thumb`, `.badges`, `.flag`) and the two-line
+    clamp at `:50-51,165-166` become `ui.MediaCard`; `:39-40` stops restyling `.badge`.
+  - `app.css:66-72` (`.sk` / `.pulse`) becomes `.ui-skeleton`.
+  - `app.js:768-806` (muted video on hover) stays, driven by `ui:previewstart` / `ui:previewend`;
+    the scrub sprite (`:421-475`) stays.
+  - select mode and the tag input are still v0.8 (#14, #12).
+- **phototracker**:
+  - `grid.js:86-160` (the like post): `data-ui-fetch` toggle on the tile's heart.
+  - `app.css:365-381` (the `.tile` redefinition) and `:403-462` (like overlay): the tile is
+    `.ui-card-media` with a like `Overlay`; the select checkbox overlay stays until v0.8.
+  - `app.css:752-760` (sync meter) becomes `.ui-bar`.
+  - `app.css:206-283` (the `.ui-menu-items` restyle, the phone top bar, brand `aria-current`):
+    `NavMode: "icons"` with `Brand.Short`, or `"wrap"`, whichever it wants on a phone;
+    `static/viewtoggle.js` stays.
+- **booktracker**:
+  - `app.css:94-101` and `:72-73` (the nav wraps to a second row): `NavMode: "wrap"`.
+  - `static/rows.js` (89): the `sent-form` and `move-form` forms get `data-ui-fetch
+    data-ui-refresh="#books, #queue"`; the `ui:sorted` listener shrinks to
+    `document.addEventListener("ui:sorted", () => trackerui.refresh("#queue"))`. The
+    `swapQueue`, the `#books` swap, the re-binding of `data-ui-sort` and the
+    refocus are in `trackerui.refresh`; a failed refresh reloads.
+  - `app.css:78` (upload progress) becomes `.ui-bar` (the upload itself is v0.8, #15).
+- **foodtracker**:
+  - `app.css:6-13` (topbar nav, `aria-current="true"`, desktop wrap): `NavMode: "wrap"`; the
+    `aria-current="true"` style is built in.
+  - `dashboard.html` habit checks: `data-ui-fetch` toggles with `data-ui-count`.
+  - `app.css:21-23` (`.cards`, `.stat .spark`) becomes `.ui-stats` with `{{sparkline .Values}}`
+    (the Chart.js `sparkline()` in `dashboard.html` goes, and with it the app's Chart.js if
+    nothing else uses it); `:38-41` `.bar` becomes `.ui-bar`; `:49-51,84-92` and the
+    `toggleDay` script become `details.ui-disclosure`.
+- **plants**:
+  - `static/plants.js` (65) and `plants.css:3-36`: `<ul id="plants" data-ui-expand="[data-plant-detail]">`;
+    delete the rest. The one line that stays is the back input:
+    `document.addEventListener("ui:expanded", (e) => e.detail.panel.querySelectorAll("[data-plant-back]").forEach((i) => { i.value = "list"; }))`.
+    The `.plant-row` whole-row link overlay (`a.ui-item-title::after`) goes: the row is the target.
+    `.plant-panel` becomes `.ui-item-panel` (its compact rules, `.plant-panel .stat` etc., stay, scoped to `.ui-item-panel`).
+  - `plants.css:42-47` (`.stats`) becomes `.ui-stats`; `:50-54` (`.chart`) and
+    `advisor/page.go:75-135,307-355` (the SVG built by hand, with off-palette colours) become
+    `ui.Chart` / `ui.Sparkline` in the `--chart-*` tokens.
+- **3d-models**:
+  - `viewer.js:223-282` and `app.css:73-83,101`: `<ul id="items" data-ui-expand="[data-v2-detail]">`;
+    the viewer mounts on `ui:expanded` (`e.detail.panel`) and stops on `ui:collapsed`
+    (the `me.stop()` bookkeeping). `.v2-panel` and `.v2-open` go; the panel is already
+    `data-ui-sort-ignore`. The row's own buttons (`.ui-item-end`) keep their taps.
+  - `app.css:5-6,37-40,100` (bars) become `.ui-bar` (segmented where it has two fills).
+  - `app.css:71` (hides the slot on a phone): `NavMode: "wrap"` or `Brand.Short`.
+- **gymtracker**: `app.css:53-95` (`.day`) becomes `details.ui-disclosure`; the stats at
+  `:258-287` become `.ui-stats`.
+- **loops**: `app.js:42-51` (`[data-refresh]` swap) and `:71-90` become `data-ui-fetch` +
+  `data-ui-refresh`; `app.css:4-6` (the two-line clamp) becomes `.ui-clamp-2` on `.ui-item-title`;
+  a row that opens in place is now `data-ui-expand`.
+- **gigs**: nothing for v0.7.
+
+Not in v0.7 (still in the apps): tag input (tango `tags.js`, video `app.js:535-640`), edit in
+place (tango `inline-edit.js`, `vocab.js`), select mode and its bar (video, photo), the upload
+drop zone (tango, book), the service worker, hover preview drawing, `--ui-toast-bottom`.
 
 ## Releasing, and what a stale branch costs
 

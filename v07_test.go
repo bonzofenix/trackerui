@@ -292,3 +292,12 @@ func TestStatGridStyles(t *testing.T) {
 		}
 	}
 }
+
+func TestDisclosure(t *testing.T) {
+	c := css(t)
+	for _, want := range []string{`.ui-disclosure > summary`, `.ui-disclosure[open] > summary::after`} {
+		if !strings.Contains(c, want) {
+			t.Errorf("ui.css lacks %s", want)
+		}
+	}
+}

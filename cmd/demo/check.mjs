@@ -584,6 +584,16 @@ for (const [label, setup] of [['390', phone], ['1280', desk]]) {
   check(label + ' charts: a sparkline is at most 120px wide, inside its tile, with a dot on the last value', await ev(`(()=>{const s=document.querySelector('#spark svg');const r=s.getBoundingClientRect(),t=s.closest('.stat').getBoundingClientRect();return [r.width<=120.5&&r.right<=t.right&&(r.width>=119||r.width>60), s.classList.contains('ui-spark'), s.querySelectorAll('.ui-chart-dot').length, s.querySelectorAll('.ui-chart-axis, .ui-chart-grid').length, s.getAttribute('aria-hidden')]})()`), [true, true, 1, 0, 'true']);
 }
 
+// -- collapsible section
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/kit');
+  check(label + ' disclosure: shut by default, a 44px summary with one chevron', await ev(`(()=>{const d=document.getElementById('disc'),s=d.querySelector('summary');return [d.open, Math.round(s.getBoundingClientRect().height)>=44, getComputedStyle(s,'::after').content!=='none', getComputedStyle(s).listStyleType]})()`), [false, true, true, 'none']);
+  await ev(`document.querySelector('#disc summary').click()`); await sleep(250);
+  check(label + ' disclosure: a tap opens it and turns the chevron', await ev(`(()=>{const d=document.getElementById('disc');return [d.open, getComputedStyle(d.querySelector('summary'),'::after').transform!=='none', d.querySelector('p').getBoundingClientRect().height>0, document.documentElement.scrollWidth<=innerWidth]})()`), [true, true, true, true]);
+}
+await desk();
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);
