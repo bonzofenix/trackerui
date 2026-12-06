@@ -1209,7 +1209,7 @@
 
   // press sets a toggle to on/off everywhere it shows: the attribute, the value
   // the form sends next, the label, the count.
-  function press(form, btn, on) {
+  function setPressed(form, btn, on) {
     var was = btn.getAttribute('aria-pressed') === 'true';
     btn.setAttribute('aria-pressed', on ? 'true' : 'false');
     nodesOf('input[data-ui-toggle-input]', form).forEach(function (i) {
@@ -1231,7 +1231,7 @@
     return '';
   }
 
-  function post(form, submitter) {
+  function postForm(form, submitter) {
     if (form.uiFlight) return;
     form.uiFlight = true;
     var btn = submitter && submitter.form === form ? submitter : form.querySelector('button[type=submit], button:not([type])');
@@ -1254,7 +1254,7 @@
     else { init.body = qs; init.headers['Content-Type'] = 'application/x-www-form-urlencoded'; }
 
     // Optimistic: the toggle flips before the answer; busy text on the buttons.
-    if (tog) press(form, tog, !was);
+    if (tog) setPressed(form, tog, !was);
     var busy = nodesOf('button[data-ui-busy]', form);
     busy.forEach(function (b) {
       b.setAttribute('data-ui-idle', b.textContent);
@@ -1272,7 +1272,7 @@
       });
     }
     function fail(status, message) {
-      if (tog) press(form, tog, was);
+      if (tog) setPressed(form, tog, was);
       var text = message || failText(form);
       toast(text, {error: true});
       form.dispatchEvent(new CustomEvent('ui:postfailed', {bubbles: true, detail: {status: status, message: text}}));
@@ -1287,7 +1287,7 @@
         var data = b && typeof b === 'object' ? b : null;
         var doc = typeof b === 'string' && ct.indexOf('html') >= 0 ? parse(b) : null;
         if (!res.ok) { fail(res.status, reason(res, data)); done(); return; }
-        if (tog && data && typeof data[key] === 'boolean') press(form, tog, data[key]);
+        if (tog && data && typeof data[key] === 'boolean') setPressed(form, tog, data[key]);
         var rm = form.getAttribute('data-ui-remove');
         var gone = rm && form.closest(rm);
         if (gone && gone.parentNode) gone.parentNode.removeChild(gone);
@@ -1310,7 +1310,7 @@
     var form = e.target;
     if (!form.matches || !form.matches('form[data-ui-fetch]') || e.defaultPrevented) return;
     e.preventDefault();
-    post(form, e.submitter);
+    postForm(form, e.submitter);
   }, true);
 
   // ---- row that opens in place ------------------------------------------------

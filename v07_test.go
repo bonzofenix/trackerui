@@ -301,3 +301,18 @@ func TestDisclosure(t *testing.T) {
 		}
 	}
 }
+
+// A function declared twice in one scope is hoisted: the later one silently
+// replaces the earlier (v0.7's postForm was first called post, which broke the
+// deck's undo). Names at the script's own level must be unique.
+func TestScriptHasNoDuplicateFunctions(t *testing.T) {
+	seen := map[string]int{}
+	for _, m := range regexp.MustCompile(`(?m)^  function ([A-Za-z0-9_]+)\(`).FindAllStringSubmatch(js(t), -1) {
+		seen[m[1]]++
+	}
+	for name, n := range seen {
+		if n > 1 {
+			t.Errorf("ui.js declares function %s %d times at its top level", name, n)
+		}
+	}
+}
