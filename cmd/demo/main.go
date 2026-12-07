@@ -61,6 +61,7 @@ type page struct {
 	Text   string    // the chat's server-rendered message with links (v0.10)
 	Cases  []string  // /links: text linked by the server and by ui.js
 	Chat   []chatMsg // /chat/page: a long thread
+	Now    string    // the snooze page's data-ui-now (?now=)
 }
 
 type chatMsg struct {
@@ -653,6 +654,45 @@ func main() {
 			return
 		}
 		w.WriteHeader(http.StatusNoContent)
+	})
+	// The snooze picker: a list, a header button and a deck, in English unless ?lang=es. ?now= fixes the clock.
+	// /snoozer/{id} keeps what arrived for check.mjs; item 3 is refused, so its row comes back.
+	mux.HandleFunc("GET /snooze", func(w http.ResponseWriter, req *http.Request) {
+		l := layout(req, "Snooze", "/snooze", "/")
+		l.Lang = "en"
+		if req.URL.Query().Get("lang") == "es" {
+			l.Lang = "es"
+		}
+		show(w, "snooze", page{Layout: l, Items: all[:6], Now: req.URL.Query().Get("now")})
+	})
+	snoozed := []string{}
+	mux.HandleFunc("GET /_snoozer", func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		writeJSON(w, 200, snoozed)
+	})
+	mux.HandleFunc("POST /snoozer/_reset", func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		snoozed = []string{}
+		mu.Unlock()
+		w.WriteHeader(http.StatusNoContent)
+	})
+	mux.HandleFunc("POST /snoozer/{id}", func(w http.ResponseWriter, req *http.Request) {
+		body, _ := io.ReadAll(io.LimitReader(req.Body, 4096))
+		mu.Lock()
+		snoozed = append(snoozed, req.PathValue("id")+" "+string(body))
+		mu.Unlock()
+		if req.PathValue("id") == "3" {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": "That one is closed"})
+			return
+		}
+		writeJSON(w, 200, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("POST /snoozer/{id}/undo", func(w http.ResponseWriter, req *http.Request) {
+		mu.Lock()
+		snoozed = append(snoozed, req.PathValue("id")+" undo")
+		mu.Unlock()
+		writeJSON(w, 200, map[string]any{"ok": true})
 	})
 	mux.HandleFunc("POST /clips/{id}/{action}", func(w http.ResponseWriter, req *http.Request) {
 		mu.Lock()

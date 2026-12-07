@@ -51,6 +51,9 @@
 //   [data-ui-linkify]          its text's web addresses become links (v0.10), as ui.Linkify does on the server;
 //                           trackerui.linkify(el, rules) and trackerui.linkRules for an app's own links;
 //                           a streamed chat message is linked on its done event
+//   [data-ui-snooze=URL]       Gmail's "Snooze until…": named times (Madrid's, or [data-ui-tz]'s) and Pick date & time;
+//                           a pick POSTs {"until": "YYYY-MM-DDTHH:MM"}, hides the row, toasts with Undo (data-ui-undo);
+//                           ui:snoozed / ui:unsnoozed. On a deck action button: the picker for the top card
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -84,7 +87,14 @@
     moveFail: ['Could not move', 'No se pudo mover'], saveFail: ['Could not save', 'No se pudo guardar'],
     sure: ['Are you sure?', '¿Seguro?'], copied: ['Copied', 'Copiado'], selected: ['Selected: copy it', 'Seleccionado: copialo'], copyFail: ['Could not copy', 'No se pudo copiar'],
     typing: ['Typing…', 'Escribiendo…'], notSent: ['Not sent · tap to retry', 'No se envió · tocá para reintentar'],
-    offline: ['Connection lost · reconnecting…', 'Sin conexión · reconectando…']
+    offline: ['Connection lost · reconnecting…', 'Sin conexión · reconectando…'],
+    snz_title: ['Snooze until…', 'Posponer hasta…'], snz_today: ['Later today', 'Más tarde hoy'], snz_tomorrow: ['Tomorrow', 'Mañana'],
+    snz_week: ['Later this week', 'Más adelante esta semana'], snz_weekend: ['This weekend', 'Este fin de semana'],
+    snz_next: ['Next week', 'La semana que viene'], snz_pick: ['Pick date & time', 'Elegir fecha y hora'],
+    snz_date: ['Date', 'Fecha'], snz_time: ['Time', 'Hora'], snz_back: ['Back', 'Volver'], snz_save: ['Snooze', 'Posponer'],
+    snz_done: ['Snoozed until ', 'Pospuesto hasta '], snz_fail: ['Could not snooze', 'No se pudo posponer'],
+    snz_noDate: ['Pick a date', 'Elegí una fecha'], snz_past: ['It has to be in the future', 'Tiene que ser en el futuro'],
+    snz_year: ['One year at most', 'Máximo un año']
   };
   function W(key, el) { return WORDS[key][es(el) ? 1 : 0]; }
 
@@ -445,6 +455,268 @@
       if (t.value) t.value = ''; else t.blur();
     }
   });
+
+  // ---- snooze picker ----------------------------------------------------------
+  // Gmail's "Snooze until…": [data-ui-snooze=URL] opens one menu of named times, each with its time on the right,
+  // and "Pick date & time". A popover by its trigger on a wide screen, a bottom sheet on a phone. The times are the
+  // wall clock of the nearest [data-ui-tz] (an IANA zone; else the device's), from the nearest [data-ui-now]
+  // ("YYYY-MM-DDTHH:MM", moved on by the time since the page loaded) or the device's clock. A pick POSTs
+  // {"until": "YYYY-MM-DDTHH:MM"} to URL ({id} = the trigger's or its row's data-ui-id), hides the row, toasts
+  // "Snoozed until Tue 08:00" with Undo (POST data-ui-undo), and fires ui:snoozed / ui:unsnoozed. In a deck, an
+  // action button with data-ui-snooze opens the picker for the top card and the pick is that action with "until".
+
+  var loadedAt = Date.now();
+  var SNZ_MORNING = 8, SNZ_EVENING = 18, SNZ_LATE = 17;   // presets at 08:00; "Later today" 18:00, offered before 17:00
+  var SNZ_DOW = [['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom']];
+  var SNZ_MON = [['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+    ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic']];
+  var CAL_ICON = '<svg class="ui-icon" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" ' +
+    'stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+    '<rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>';
+
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+
+  // A wall time is a Date read in UTC: its fields are the zone's clock, so day arithmetic never meets a DST jump.
+  function snzWall(s) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?$/.exec(s || '');
+    return m ? new Date(Date.UTC(+m[1], +m[2] - 1, +m[3], +(m[4] || 0), +(m[5] || 0))) : null;
+  }
+  function snzISO(d) {
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate()) + 'T' +
+      pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes());
+  }
+  function snzAt(now, days, hour) {
+    return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + days, hour, 0));
+  }
+
+  // snzNow is the wall clock for el: its [data-ui-now] moved on by the time since load, else the device's clock
+  // in its [data-ui-tz].
+  function snzNow(el) {
+    var n = el && el.closest && el.closest('[data-ui-now]');
+    var fixed = n && snzWall(n.getAttribute('data-ui-now'));
+    if (fixed) return new Date(fixed.getTime() + Math.floor((Date.now() - loadedAt) / 60000) * 60000);
+    var z = el && el.closest && el.closest('[data-ui-tz]'), tz = z && z.getAttribute('data-ui-tz');
+    var d = new Date();
+    if (tz) {
+      try {
+        var p = {};
+        new Intl.DateTimeFormat('en-US', {timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit',
+          hour: '2-digit', minute: '2-digit'}).formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+        return new Date(Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour % 24, +p.minute));
+      } catch (e) { /* an unknown zone or an old browser: the device's clock */ }
+    }
+    return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes()));
+  }
+
+  // snzWhen says a wall time the short way: "18:00" today, "Tue 08:00" within a week, "15 Dec 08:00" further.
+  function snzWhen(t, now, l) {
+    var days = Math.round((Date.UTC(t.getUTCFullYear(), t.getUTCMonth(), t.getUTCDate()) -
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate())) / 864e5);
+    var hm = pad2(t.getUTCHours()) + ':' + pad2(t.getUTCMinutes());
+    if (days === 0) return hm;
+    if (days > 0 && days <= 7) return SNZ_DOW[l][(t.getUTCDay() + 6) % 7] + ' ' + hm;
+    return t.getUTCDate() + ' ' + SNZ_MON[l][t.getUTCMonth()] +
+      (t.getUTCFullYear() !== now.getUTCFullYear() ? ' ' + t.getUTCFullYear() : '') + ' ' + hm;
+  }
+
+  // snzPresets is the menu for a wall clock: Later today (before 17:00), Tomorrow, Later this week (Mon, Tue),
+  // This weekend (Mon-Fri), Next week. Each: {id, label, until "YYYY-MM-DDTHH:MM", when}.
+  function snzPresets(now, el) {
+    var l = es(el) ? 1 : 0, wd = (now.getUTCDay() + 6) % 7, out = [];   // wd: Monday 0 … Sunday 6
+    function add(id, days, hour) {
+      var t = snzAt(now, days, hour);
+      out.push({id: id, label: W('snz_' + id, el), until: snzISO(t), when: snzWhen(t, now, l)});
+    }
+    if (now.getUTCHours() < SNZ_LATE) add('today', 0, SNZ_EVENING);
+    add('tomorrow', 1, SNZ_MORNING);
+    if (wd < 2) add('week', 3 - wd, SNZ_MORNING);
+    if (wd < 5) add('weekend', 5 - wd, SNZ_MORNING);
+    add('next', 7 - wd, SNZ_MORNING);
+    return out;
+  }
+
+  var snz = null;   // the open picker: {dlg, trigger, pick(until, when)}
+
+  function snzDialog() {
+    var d = document.getElementById('ui-snooze');
+    if (d) return d;
+    d = document.createElement('dialog');
+    d.id = 'ui-snooze';
+    d.className = 'ui-snooze';
+    d.setAttribute('aria-labelledby', 'ui-snooze-h');
+    d.innerHTML = '<h2 class="ui-snooze-head" id="ui-snooze-h"></h2><ul class="ui-snooze-list"></ul>' +
+      '<form class="ui-snooze-pick" novalidate hidden><div class="ui-snooze-fields">' +
+      '<div class="ui-field"><label for="ui-snooze-d"></label><input id="ui-snooze-d" type="date" name="d" required></div>' +
+      '<div class="ui-field"><label for="ui-snooze-t"></label><input id="ui-snooze-t" type="time" name="t" required></div></div>' +
+      '<p class="ui-form-error" role="alert" hidden></p><div class="ui-snooze-actions">' +
+      '<button type="button" class="btn btn-ghost" data-ui-snooze-back></button><button type="submit" class="btn"></button></div></form>';
+    document.body.appendChild(d);
+    d.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (b && b.hasAttribute('data-ui-snooze-until')) { e.preventDefault(); snzChoose(b.getAttribute('data-ui-snooze-until')); return; }
+      if (b && b.hasAttribute('data-ui-snooze-pick')) { e.preventDefault(); snzPickForm(true); return; }
+      if (b && b.hasAttribute('data-ui-snooze-back')) { e.preventDefault(); snzPickForm(false); return; }
+      // A click on the backdrop lands on the dialog itself, outside its box.
+      if (e.target === d) {
+        var r = d.getBoundingClientRect();
+        if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close();
+      }
+    });
+    d.addEventListener('keydown', function (e) {
+      if (e.metaKey || e.ctrlKey || e.altKey || !d.querySelector('.ui-snooze-pick').hidden) return;
+      var k = e.key;
+      if (/^[1-9]$/.test(k)) {   // 1-5: the presets, in order
+        var p = d.querySelectorAll('[data-ui-snooze-until]')[+k - 1];
+        if (p) { e.preventDefault(); p.click(); }
+        return;
+      }
+      if (k !== 'ArrowDown' && k !== 'ArrowUp' && k !== 'Home' && k !== 'End') return;
+      e.preventDefault();
+      var opts = Array.prototype.slice.call(d.querySelectorAll('.ui-snooze-opt')), i = opts.indexOf(document.activeElement);
+      i = k === 'Home' ? 0 : k === 'End' ? opts.length - 1 : k === 'ArrowDown' ? (i + 1) % opts.length : (i <= 0 ? opts.length - 1 : i - 1);
+      opts[i].focus();
+    });
+    d.querySelector('form').addEventListener('submit', function (e) {
+      e.preventDefault();
+      var f = e.target, err = f.querySelector('.ui-form-error'), now = snzNow(snz && snz.trigger);
+      var t = snzWall(f.d.value + 'T' + (f.t.value || pad2(SNZ_MORNING) + ':00')), msg = '';
+      if (!f.d.value || !t) msg = W('snz_noDate', f);
+      else if (t <= now) msg = W('snz_past', f);
+      else if (t - now > 366 * 864e5) msg = W('snz_year', f);
+      err.textContent = msg;
+      err.hidden = !msg;
+      if (!msg) snzChoose(snzISO(t));
+    });
+    d.addEventListener('close', function () { if (snz && snz.dlg === d) snz = null; });
+    return d;
+  }
+
+  function snzPickForm(on) {
+    var d = snz && snz.dlg;
+    if (!d) return;
+    var f = d.querySelector('.ui-snooze-pick');
+    d.querySelector('.ui-snooze-list').hidden = on;
+    f.hidden = !on;
+    if (on) {
+      var now = snzNow(snz.trigger);
+      f.d.min = snzISO(now).slice(0, 10);
+      f.d.max = snzISO(snzAt(now, 365, 0)).slice(0, 10);
+      if (!f.d.value) f.d.value = snzISO(snzAt(now, 1, 0)).slice(0, 10);
+      if (!f.t.value) f.t.value = pad2(SNZ_MORNING) + ':00';
+      f.d.focus();
+    } else {
+      d.querySelector('[data-ui-snooze-pick]').focus();
+    }
+    snzPlace();
+  }
+
+  // snzPlace puts the picker by its trigger (a popover), or leaves it to the CSS (a bottom sheet on a phone).
+  function snzPlace() {
+    var d = snz && snz.dlg;
+    if (!d) return;
+    var sheet = !!(window.matchMedia && window.matchMedia('(max-width: 640px)').matches);
+    d.classList.toggle('ui-snooze-sheet', sheet);
+    if (sheet) { d.style.left = d.style.top = ''; return; }
+    var r = snz.trigger.getBoundingClientRect(), w = d.offsetWidth, h = d.offsetHeight, gap = 6, m = 8;
+    var vw = document.documentElement.clientWidth, vh = window.innerHeight;
+    if (!r.width && !r.height) r = {left: (vw - w) / 2, right: (vw + w) / 2, top: vh / 3, bottom: vh / 3};   // a hidden trigger: centred
+    var left = r.left + w > vw - m ? r.right - w : r.left;
+    var top = r.bottom + gap + h <= vh - m ? r.bottom + gap : r.top - gap - h;
+    d.style.left = Math.max(m, Math.min(left, vw - w - m)) + 'px';
+    d.style.top = Math.max(m, Math.min(top, vh - h - m)) + 'px';
+  }
+
+  // openSnooze shows the picker for trigger. pick(until, when) does the snoozing; without it the trigger's own
+  // data-ui-snooze URL is posted (snoozeVia).
+  function openSnooze(trigger, pick) {
+    var d = snzDialog();
+    if (d.open) d.close();
+    snz = {dlg: d, trigger: trigger, pick: pick};
+    var ps = snzPresets(snzNow(trigger), trigger);
+    d.setAttribute('lang', es(trigger) ? 'es' : 'en');
+    d.querySelector('.ui-snooze-head').textContent = W('snz_title', trigger);
+    var list = d.querySelector('.ui-snooze-list');
+    list.innerHTML = '';
+    ps.forEach(function (p, i) {
+      var li = document.createElement('li'), b = document.createElement('button'), a = document.createElement('span'),
+        c = document.createElement('span');
+      b.type = 'button';
+      b.className = 'ui-snooze-opt';
+      b.setAttribute('data-ui-snooze-until', p.until);
+      b.setAttribute('data-ui-snooze-id', p.id);
+      b.setAttribute('aria-keyshortcuts', String(i + 1));
+      a.textContent = p.label;
+      c.className = 'ui-snooze-when';
+      c.textContent = p.when;
+      b.appendChild(a);
+      b.appendChild(c);
+      li.appendChild(b);
+      list.appendChild(li);
+    });
+    var pl = document.createElement('li');
+    pl.innerHTML = '<button type="button" class="ui-snooze-opt" data-ui-snooze-pick>' + CAL_ICON + '<span></span></button>';
+    pl.querySelector('span').textContent = W('snz_pick', trigger);
+    list.appendChild(pl);
+    var f = d.querySelector('.ui-snooze-pick');
+    f.reset();
+    f.querySelector('label[for="ui-snooze-d"]').textContent = W('snz_date', trigger);
+    f.querySelector('label[for="ui-snooze-t"]').textContent = W('snz_time', trigger);
+    f.querySelector('[data-ui-snooze-back]').textContent = W('snz_back', trigger);
+    f.querySelector('[type="submit"]').textContent = W('snz_save', trigger);
+    f.querySelector('.ui-form-error').hidden = true;
+    list.hidden = false;
+    f.hidden = true;
+    d.showModal();
+    snzPlace();
+    list.querySelector('.ui-snooze-opt').focus();
+  }
+
+  function snzChoose(until) {
+    var s = snz;
+    if (!s) return;
+    var when = snzWhen(snzWall(until), snzNow(s.trigger), es(s.trigger) ? 1 : 0);
+    s.dlg.close();
+    snz = null;
+    if (s.pick) s.pick(until, when);
+    else snoozeVia(s.trigger, until, when);
+  }
+
+  function snzFire(el, name, detail) {
+    (el && el.isConnected ? el : document).dispatchEvent(new CustomEvent(name, {bubbles: true, detail: detail}));
+  }
+
+  // snoozeVia posts a pick to the trigger's data-ui-snooze URL. The row ([data-ui-snooze-item], else the .ui-item
+  // around the trigger) leaves at once and comes back if the server says no or the toast's Undo is pressed.
+  function snoozeVia(trigger, until, when) {
+    var idEl = trigger.hasAttribute('data-ui-id') ? trigger : trigger.closest('[data-ui-id]');
+    var id = idEl ? idEl.getAttribute('data-ui-id') : '';
+    var url = fill(trigger.getAttribute('data-ui-snooze'), id);
+    var undoTpl = trigger.getAttribute('data-ui-undo');
+    var item = trigger.closest('[data-ui-snooze-item]') || trigger.closest('.ui-item');
+    var detail = {id: id, until: until, when: when, item: item};
+    if (item) item.hidden = true;
+    decide(url, {until: until}).then(function () {
+      snzFire(trigger, 'ui:snoozed', detail);
+      toast(W('snz_done', trigger) + when, !undoTpl ? {} : {undo: function () {
+        post(fill(undoTpl, id)).then(function () {
+          if (item) item.hidden = false;
+          snzFire(trigger, 'ui:unsnoozed', detail);
+        }, function () { toast(W('undoFail', trigger), {error: true}); });
+      }});
+    }, function (err) {
+      if (item) item.hidden = false;
+      if (!err.cancelled) toast(err.message || W('snz_fail', trigger), {error: true});
+    });
+  }
+
+  // Any [data-ui-snooze] opens the picker, but a deck's action button: the deck opens it for its top card.
+  document.addEventListener('click', function (e) {
+    var t = e.target.closest && e.target.closest('[data-ui-snooze]');
+    if (!t || t.disabled || (t.hasAttribute('data-ui-deck-action') && t.closest('[data-ui-deck]'))) return;
+    e.preventDefault();
+    openSnooze(t, null);
+  });
+  window.addEventListener('resize', function () { if (snz) snzPlace(); });
 
   // ---- deck -----------------------------------------------------------------
 
@@ -822,19 +1094,24 @@
       else stage.appendChild(el);
     }
 
-    // act decides the top card with one of the action buttons.
-    function act(btn, dir) {
+    // act decides the top card with one of the action buttons; extra's fields go over its body (a snooze's until).
+    function act(btn, dir, extra) {
       var card = top();
       if (!card || btn.disabled) return;
       if (dir === undefined) dir = dirOf(btn);
       var id = card.getAttribute('data-ui-id');
       var url = fill(btn.getAttribute('data-ui-deck-action'), id);
       var body = bodyOf(card, btn, id);
-      var undo = btn.getAttribute('data-ui-undo');
+      if (extra) {
+        body = body || {};
+        for (var k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) body[k] = extra[k];
+      }
+      var snoozed = btn.hasAttribute('data-ui-snooze') && body && typeof body.until === 'string' && snzWall(body.until);
+      var undoURL = btn.getAttribute('data-ui-undo');
       var keep = card;
       stampOn(card, btn, sideOf(dir), 1);
       fly(card, dir);
-      var entry = {el: keep, undo: undo ? fill(undo, id) : null, kind: 'action'};
+      var entry = {el: keep, undo: undoURL ? fill(undoURL, id) : null, kind: 'action'};
       history.push(entry);
       bump(-1);
       draw();
@@ -844,6 +1121,8 @@
         // {"undo": false} when it changed nothing (a favourite that already was
         // one), so Undo only puts the card back; {"undo": "/url"} for another
         // undo request than the button's data-ui-undo.
+        // A snooze says until when, with an Undo for this card (whatever was decided since).
+        if (snoozed) toast(W('snz_done', root) + snzWhen(snoozed, snzNow(btn), es(btn) ? 1 : 0), {undo: function () { undo(entry); }});
         var type = r.headers.get('Content-Type') || '';
         if (!entry.undo || r.status === 204 || type.indexOf('json') === -1) return true;
         return r.json().then(function (j) {
@@ -886,8 +1165,16 @@
       draw();
     }
 
-    function undo() {
-      var entry = history.pop();
+    // undo takes back the last decision, or the given one (a toast's Undo) if it is still standing.
+    function undo(which) {
+      var entry;
+      if (which) {
+        var i = history.indexOf(which);
+        if (i < 0) return;
+        entry = history.splice(i, 1)[0];
+      } else {
+        entry = history.pop();
+      }
       if (!entry) return;
       if (entry.kind === 'skip') {
         putBack(entry.el, true);
@@ -915,8 +1202,15 @@
       return root.querySelector('[data-ui-deck-action][data-ui-swipe="' + side + '"],[data-ui-deck-skip][data-ui-swipe="' + side + '"]');
     }
 
+    // press is a swipe (or a snooze button's arrow key): a snooze button's swipe is its quick time,
+    // data-ui-snooze-swipe = a preset (tomorrow), with no picker.
     function press(btn, dir) {
-      if (btn.hasAttribute('data-ui-deck-skip')) skip(dir, btn); else act(btn, dir);
+      if (btn.hasAttribute('data-ui-deck-skip')) { skip(dir, btn); return; }
+      var quick = btn.getAttribute('data-ui-snooze-swipe'), extra = null;
+      if (quick) {
+        snzPresets(snzNow(btn), btn).forEach(function (p) { if (p.id === quick) extra = {until: p.until}; });
+      }
+      act(btn, dir, extra);
     }
 
     // ---- drag: sideways (and up, when a button takes it) is ours; a card's
@@ -998,7 +1292,11 @@
     root.addEventListener('click', function (e) {
       var b = e.target.closest('button');
       if (!b || !root.contains(b)) return;
-      if (b.hasAttribute('data-ui-deck-action')) { e.preventDefault(); act(b); }
+      if (b.hasAttribute('data-ui-deck-action') && b.hasAttribute('data-ui-snooze')) {
+        e.preventDefault();
+        if (top() && !b.disabled) openSnooze(b, function (until) { act(b, dirOf(b), {until: until}); });
+      }
+      else if (b.hasAttribute('data-ui-deck-action')) { e.preventDefault(); act(b); }
       else if (b.hasAttribute('data-ui-deck-skip')) { e.preventDefault(); skip(b.hasAttribute('data-ui-swipe') ? dirOf(b) : 0, b); }
       else if (b.hasAttribute('data-ui-deck-undo')) { e.preventDefault(); undo(); }
       else if (b === infoBtn) { e.preventDefault(); if (infoOpen()) closeInfo(); else openInfo(); }
@@ -1024,7 +1322,10 @@
         var keys = keyed[i].getAttribute('data-ui-key').split(/\s+/);
         if (keys.indexOf(e.key) === -1) continue;
         e.preventDefault();
-        keyed[i].click();
+        // A snooze button's arrow key is its swipe (the quick time); its other keys open the picker.
+        if (ARROWS[e.key] && keyed[i].hasAttribute('data-ui-snooze') && keyed[i].hasAttribute('data-ui-deck-action')) {
+          if (!keyed[i].disabled) press(keyed[i], dirOf(keyed[i]));
+        } else keyed[i].click();
         return;
       }
     });
@@ -1974,4 +2275,7 @@
   api.chat = Chat;
   api.linkify = linkify;
   api.linkRules = api.linkRules || [];
+  api.snooze = function (trigger, pick) { openSnooze(trigger, pick || null); };
+  // snoozePresets('2026-12-07T10:15', el) -> [{id, label, until, when}]: the menu for that wall clock.
+  api.snoozePresets = function (now, el) { return snzPresets(snzWall(now) || snzNow(el), el || document.documentElement); };
 })();

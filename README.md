@@ -936,6 +936,66 @@ The demo's `/links` shows each case linked by the server and by `ui.js`, side
 by side; `check.mjs` compares them, and on `/chat` it streams an answer with an
 address in it ("enlace").
 
+### Snooze picker (v0.12)
+
+Gmail's snooze menu. Any `[data-ui-snooze]` opens one menu titled "Snooze
+until…" with named times, each with its time on the right, and "Pick date &
+time" (a native date and time field). A popover by its trigger on a wide
+screen, a bottom sheet on a phone (640px and under). One tap snoozes: the row
+leaves, a toast says "Snoozed until Tue 08:00" with Undo.
+
+| | when | at |
+|---|---|---|
+| Later today | before 17:00 | 18:00 |
+| Tomorrow | always | 08:00 |
+| Later this week | Monday, Tuesday | Thursday 08:00 |
+| This weekend | Monday to Friday | Saturday 08:00 |
+| Next week | always | Monday 08:00 |
+
+```html
+<div data-ui-tz="Europe/Madrid">   <!-- the zone the times are in; data-ui-now="2026-12-07T10:15" pins the clock -->
+  <li class="ui-item" data-ui-id="42"> …
+    <button type="button" class="btn-icon" data-ui-snooze="/loops/{id}/snooze"
+      data-ui-undo="/loops/{id}/unsnooze" aria-label="Snooze">{{icon "clock"}}</button></li>
+</div>
+```
+
+- The times are the wall clock of the nearest `[data-ui-tz]` (an IANA zone;
+  without one, the device's), computed in the page. The nearest
+  `[data-ui-now]` ("YYYY-MM-DDTHH:MM", the server's clock in that zone) wins
+  over the device's clock, moved on by the time since the page loaded.
+- A pick POSTs `{"until": "YYYY-MM-DDTHH:MM"}` (that zone's wall time, 24 h) to
+  the trigger's URL; `{id}` is the trigger's `data-ui-id`, else its row's. A
+  409 confirm is asked as in the deck. The row (the trigger's
+  `[data-ui-snooze-item]`, else its `.ui-item`) is hidden at once and comes
+  back with the server's error if the POST fails. Undo POSTs `data-ui-undo`
+  (no Undo without it) and shows the row again.
+- Events, bubbling from the trigger: `ui:snoozed` and `ui:unsnoozed`, with
+  `detail` `{id, until, when, item}`. Re-render there (`trackerui.refresh`).
+- Keys while it is open: 1 to 5 pick the times in order, ↑ ↓ Home End walk
+  them, Escape closes. "Pick date & time" checks the date is in the future and
+  within a year.
+- The words are English, Spanish on a Spanish page (`Layout.Lang`).
+- `trackerui.snooze(trigger, pick)` opens it from a script (`pick(until, when)`
+  instead of the POST); `trackerui.snoozePresets("2026-12-07T10:15")` is the
+  list for that clock.
+
+**In a deck**, `data-ui-snooze` on an action button makes the button (and its
+non-arrow keys) open the picker for the top card; the pick is that action with
+`"until"` in its JSON body, and its toast's Undo takes back that card even after
+other decisions. The button's swipe, and its arrow key, skip the picker:
+`data-ui-snooze-swipe="tomorrow"` (or `today`, `week`, `weekend`, `next`)
+names the time they take.
+
+```html
+<button type="button" class="ui-deck-btn accent" data-ui-deck-action="/loops/{id}/snooze" data-ui-undo="/loops/{id}/unsnooze"
+  data-ui-snooze data-ui-snooze-swipe="tomorrow" data-ui-swipe="up" data-ui-key="ArrowUp s"
+  data-ui-stamp="Tomorrow">{{icon "clock"}}<span class="ui-deck-label">Snooze</span></button>
+```
+
+The demo's `/snooze` has a list, a header button and a deck
+(`/snooze?now=2026-12-07T10:15` pins a Monday morning).
+
 ### Page language (v0.6)
 
 `Layout.Lang` ("es" or "en", the default) sets `<html lang>` and the layout's own
@@ -1328,6 +1388,15 @@ markup; the look changes:
 - An app that restyled `.ui-deck-btn` to match its own buttons can drop those
   rules. One whose page uses `.btn-sm` alone (without `.btn`) gets a browser
   default button: write `btn btn-sm` (`btn btn-sm btn-ghost` for a quiet one).
+
+## Moving an app to v0.12
+
+Additive: nothing changes for a page without `[data-ui-snooze]`. Per app:
+
+- **An app with its own snooze sheet or fixed snooze buttons** (loops): one
+  "Snooze" with `data-ui-snooze` per thing, and `data-ui-tz` around them; delete
+  the app's preset rendering and its sheet.
+- **Everyone else**: nothing.
 
 ## Releasing, and what a stale branch costs
 
