@@ -1131,7 +1131,7 @@ a.ui-card-title:hover { color: var(--violet-bright); }
  * trigger (ui.js sets top and left), a bottom sheet on a phone. */
 .ui-snooze {
   position: fixed; inset: auto; margin: 0; padding: var(--s1);
-  width: 300px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto;
+  width: 320px; max-width: calc(100vw - 16px); max-height: calc(100dvh - 16px); overflow: auto;
   color: var(--text); background: var(--surface-2);
   border: 1px solid var(--border); border-radius: var(--radius-sm);
 }
@@ -1151,7 +1151,7 @@ a.ui-card-title:hover { color: var(--violet-bright); }
 .ui-snooze-list li:last-child { margin-top: var(--s1); padding-top: var(--s1); border-top: 1px solid var(--border); }
 .ui-snooze-pick { display: flex; flex-direction: column; gap: var(--s3); padding: var(--s1) var(--s3) var(--s3); }
 .ui-snooze-pick[hidden] { display: none; }
-.ui-snooze-fields { display: grid; grid-template-columns: 1.4fr 1fr; gap: var(--s3); }
+.ui-snooze-fields { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s3); }
 .ui-snooze-fields input { width: 100%; min-width: 0; }
 .ui-snooze-pick input::-webkit-calendar-picker-indicator { cursor: pointer; opacity: 0.7; }
 .ui-snooze-actions { display: flex; justify-content: flex-end; gap: var(--s2); }
