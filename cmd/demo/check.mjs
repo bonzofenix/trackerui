@@ -915,6 +915,15 @@ for (let i = 1; i <= 10; i++) { await send('Input.dispatchMouseEvent', { type: '
 await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ub[0], y: ub[1] - ub[2] * 0.5, button: 'left', clickCount: 1 }); await sleep(500);
 check('snooze deck: a swipe up is the quick Tomorrow too', [await dlgOpen(), (await snzPosts()).pop(), await deckTop()], [false, '4 {"until":"2026-12-08T08:00"}', '5']);
 
+// unread rows (v0.13): a violet 8px dot with its own label, the title bold; the others have neither
+for (const [w, h, mobile] of [[1280, 800, false], [390, 844, true]]) {
+  await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: mobile ? 2 : 1, mobile });
+  await nav('http://127.0.0.1:8199/');
+  check(`unread ${w}: rows 2 and 5 have the dot, labelled, round, violet, before the title, title bold`, await ev(`(()=>{const rows=['1','2','3','4','5','6'].map(i=>document.querySelector('#items > .ui-item[data-ui-id="'+i+'"]'));return rows.map(r=>{const d=r.querySelector(':scope > .ui-dot');if(!d)return [r.dataset.uiId, getComputedStyle(r.querySelector('.ui-item-title')).fontWeight];const s=getComputedStyle(d),b=d.getBoundingClientRect(),t=r.querySelector('.ui-item-title').getBoundingClientRect();return [r.dataset.uiId, d.getAttribute('role'), d.getAttribute('aria-label'), Math.round(b.width), s.borderRadius, s.backgroundColor, b.right<=t.left, getComputedStyle(r.querySelector('.ui-item-title')).fontWeight]})})()`),
+    [['1', '600'], ['2', 'img', 'Sin leer', 8, '50%', 'rgb(167, 139, 250)', true, '700'], ['3', '600'], ['4', '600'], ['5', 'img', 'Sin leer', 8, '50%', 'rgb(167, 139, 250)', true, '700'], ['6', '600']]);
+}
+await desk();
+
 // a phone: the same menu as a bottom sheet
 await phone();
 await nav('http://127.0.0.1:8199/snooze?now=2026-12-11T18:30');

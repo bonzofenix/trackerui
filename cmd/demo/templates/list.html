@@ -10,7 +10,8 @@
 </nav>
 <ul class="ui-list" id="items" data-ui-sort="/items/{id}/move">
   {{range .Items}}
-  <li class="ui-item{{if .Done}} done{{end}}" data-ui-id="{{.ID}}"{{if eq .ID 5}} data-ui-sort-locked{{end}}>
+  <li class="ui-item{{if .Done}} done{{end}}{{if .Unread}} ui-unread{{end}}" data-ui-id="{{.ID}}"{{if eq .ID 5}} data-ui-sort-locked{{end}}>
+    {{if .Unread}}<span class="ui-dot" role="img" aria-label="Sin leer"></span>{{end}}
     <div class="ui-item-main">
       <a class="ui-item-title" href="/items/{{.ID}}">{{.Title}}</a>
       <div class="ui-item-meta"{{if eq .ID 2}} data-ui-sort-ignore{{end}}>{{.Meta}}</div>

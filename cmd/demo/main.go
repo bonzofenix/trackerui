@@ -37,10 +37,11 @@ var tmplFS embed.FS
 var clip []byte
 
 type item struct {
-	ID    int
-	Title string
-	Meta  string
-	Done  bool
+	ID     int
+	Title  string
+	Meta   string
+	Done   bool
+	Unread bool // v0.13: the row's dot
 }
 
 type page struct {
@@ -121,7 +122,7 @@ var all = func() []item {
 	out := make([]item, 60)
 	for i := range out {
 		out[i] = item{ID: i + 1, Title: fmt.Sprintf("Cosa número %d", i+1),
-			Meta: fmt.Sprintf("%d días · etiqueta", i%9+1), Done: i%7 == 3}
+			Meta: fmt.Sprintf("%d días · etiqueta", i%9+1), Done: i%7 == 3, Unread: i == 1 || i == 4}
 	}
 	return out
 }()
