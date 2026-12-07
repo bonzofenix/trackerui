@@ -230,10 +230,11 @@ button's `data-ui-stamp`, else its label, else its `aria-label`, so a v0.4 deck
 shows stamps as soon as it bumps; `data-ui-stamp=""` turns one off. A button
 press flies the card off with its stamp too.
 
-**Labelled buttons** are an icon over a short word: put the word in a
-`.ui-deck-label` and the button becomes a rounded square (phototracker's look);
-the `aria-label` can go, the word names it. Keys are unchanged. On a phone the
-row shares its width equally (five fit at 390px).
+**Labelled buttons** are an icon and a short word: put the word in a
+`.ui-deck-label`; the `aria-label` can go, the word names it. Keys are
+unchanged. On a phone the row shares its width equally (five fit at 390px).
+Since v0.11 the word sits beside the icon, as on the page's other buttons, and
+goes under it only where it would not fit (see "Moving an app to v0.11").
 
 **A third action**: `data-ui-swipe="up"` on an action button makes a drag up
 press it (and its card fly up). `.ui-deck-btn.accent` colours it violet. A deck
@@ -1308,6 +1309,25 @@ Additive: nothing changes for a page without the new classes and attributes.
   whole. The conversation page becomes `.ui-chat-page`; its own rules for a
   fixed header or a scrolling log can go.
 - **Everyone else**: nothing for v0.10.
+
+## Moving an app to v0.11
+
+The deck's buttons join the page's button family. Nothing to change in the
+markup; the look changes:
+
+- `.ui-deck-btn` is a `.btn-sm.btn-ghost` at `.btn`'s height: 44px, the 8px
+  radius, the one neutral border, no fill, `.btn-sm`'s body face. No more
+  circles or coloured outlines. The meaning is the text colour only: `.yes`
+  green, `.no` red, `.accent` and a plain button the ghost violet, `.minor`
+  muted; a hover tints it (`--ok-soft`, `--danger-soft`, `--violet-soft`), and
+  the drag stamp keeps that colour. Disabled is dimmed as `.btn:disabled` is.
+- A labelled button puts its word beside its icon. Where any word in the row
+  would not fit (a phone, five buttons, long words) `ui.js` gives the row
+  `.ui-deck-tight` and the words go under their icons, still in the same
+  buttons. An icon-only button is 56px wide, 44px for `.minor`.
+- An app that restyled `.ui-deck-btn` to match its own buttons can drop those
+  rules. One whose page uses `.btn-sm` alone (without `.btn`) gets a browser
+  default button: write `btn btn-sm` (`btn btn-sm btn-ghost` for a quiet one).
 
 ## Releasing, and what a stale branch costs
 

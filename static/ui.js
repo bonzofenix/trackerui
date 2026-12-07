@@ -24,6 +24,8 @@
 //                           tap-to-zoom (data-ui-deck-zoom), an info panel (button[data-ui-deck-info]);
 //                           a card's <video> plays only on top; an action answering {"undo": false}
 //                           changed nothing, so its Undo just puts the card back
+//   .ui-deck-actions           a row of labelled deck buttons: .ui-deck-tight where a word does not
+//                           fit beside its icon, so the words go under the icons (v0.11)
 //   form[data-ui-search]       "/" focuses its field, Escape clears it (Layout.Search)
 //   ul[data-ui-sort=URL]       hold a row (or grab its [data-ui-sort-handle]) and drag it;
 //                           on drop POSTs after=<id of the row above> (or before=<id below>)
@@ -1032,6 +1034,31 @@
   }
 
   document.querySelectorAll('[data-ui-deck]').forEach(function (root) { Deck(root); });
+
+  // A row of labelled deck buttons puts each word beside its icon, as the
+  // page's buttons do. Where a word does not fit (a phone, five buttons, long
+  // words) the row gets .ui-deck-tight and the words go under their icons.
+  // Measured again once the web font is in and when the window changes size.
+  var deckRows = Array.prototype.filter.call(document.querySelectorAll('.ui-deck-actions'), function (a) {
+    return a.querySelector('.ui-deck-label');
+  });
+  function fitDeckRows() {
+    deckRows.forEach(function (a) {
+      a.classList.remove('ui-deck-tight');
+      a.classList.toggle('ui-deck-tight', Array.prototype.some.call(a.querySelectorAll('.ui-deck-label'),
+        function (l) { return l.scrollWidth > l.clientWidth + 1; }));
+    });
+  }
+  if (deckRows.length) {
+    fitDeckRows();
+    var fitQueued = false;
+    window.addEventListener('resize', function () {
+      if (fitQueued) return;
+      fitQueued = true;
+      requestAnimationFrame(function () { fitQueued = false; fitDeckRows(); });
+    });
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitDeckRows);
+  }
   document.querySelectorAll('a[data-ui-more]').forEach(watch);
 
   // ---- sort -----------------------------------------------------------------
