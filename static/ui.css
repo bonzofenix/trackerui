@@ -1233,6 +1233,9 @@ a.ui-card-title:hover { color: var(--violet-bright); }
 .ui-chat-card-head { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .ui-chat-card-title { font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .ui-chat-card-sub { font-size: 0.875rem; color: var(--muted); }
+/* A card's own actions (v0.10): open the session, cancel the task. The card is
+ * a grid, so the row is what keeps each button its natural width. */
+.ui-chat-card-actions { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s1); }
 .ui-draft { border: 1px dashed var(--violet); }
 .ui-draft-label { display: block; margin-bottom: var(--s1); font-size: 0.75rem; font-weight: 600; color: var(--violet-bright); }
 .ui-draft-text { margin: 0 0 var(--s3); white-space: pre-wrap; overflow-wrap: anywhere; }
@@ -1243,6 +1246,26 @@ a.ui-card-title:hover { color: var(--violet-bright); }
 .ui-chat-composer textarea, .ui-chat-composer input[type="text"] { flex: 1; min-width: 0; resize: none; max-height: 160px; }
 [data-ui-chat-offline]::before { content: attr(data-ui-chat-offline); display: block; margin-bottom: var(--s2); padding: var(--s1) var(--s3);
   border-radius: var(--radius-sm); background: var(--warn-soft); color: var(--warn); font-size: 0.8125rem; }
+
+/* A page that is one chat (.ui-chat-page on the [data-ui-chat], v0.10): the
+ * screen's height (100dvh, so the iOS toolbars and the on-screen keyboard are
+ * counted; 100vh where dvh is unknown), the top bar and whatever comes before
+ * the chat (its .ui-head: back, title, badge, ⋮) at the top, the composer at
+ * the bottom, and only the log scrolling between them. The document itself
+ * never scrolls. */
+html:has(.ui-chat-page) { height: 100%; overflow: hidden; scroll-padding-top: 0; }
+body:has(.ui-chat-page) { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+body:has(.ui-chat-page) > .topbar { flex: none; }
+body:has(.ui-chat-page) > .container { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column;
+  padding-bottom: 0; padding-left: max(var(--s5), env(safe-area-inset-left, 0px)); padding-right: max(var(--s5), env(safe-area-inset-right, 0px)); }
+body:has(.ui-chat-page) > .container > * { flex: none; }
+body:has(.ui-chat-page) > .container > .ui-chat-page { flex: 1 1 auto; min-height: 0; }
+body:has(.ui-chat-page) .ui-head h1 { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-chat-page > * { flex: none; }
+.ui-chat-page > .ui-chat-log { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-top: var(--s2); }
+/* A short thread sits by the composer, as a chat does; a long one scrolls. */
+.ui-chat-page > .ui-chat-log > :first-child { margin-top: auto; }
+.ui-chat-page > .ui-chat-composer { position: static; }
 
 /* ---- Motion ----------------------------------------------------------- */
 
@@ -1264,6 +1287,7 @@ a.ui-card-title:hover { color: var(--violet-bright); }
 
 @media (max-width: 640px) {
   .container { padding: var(--s4) var(--s3) 80px; }
+  body:has(.ui-chat-page) > .container { padding: var(--s3) max(var(--s3), env(safe-area-inset-right, 0px)) 0 max(var(--s3), env(safe-area-inset-left, 0px)); }
   h1 { font-size: 1.6rem; }
   .topbar { gap: var(--s3); padding: var(--s2) var(--s3); }
   .brand { font-size: 0.95rem; }

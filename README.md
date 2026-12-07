@@ -740,6 +740,10 @@ bottom of the screen. Rows are `<li>`s in an `ol.ui-chat-log`:
 - `.ui-chat-card` in a `.ui-msg`: something the conversation started (a task
   and its status): `.ui-chat-card-head` with `.ui-chat-card-title` and a
   `.badge`, `.ui-chat-card-sub`, and a `{{bar}}` if there is progress.
+  `.ui-chat-card-actions` (v0.10) at its bottom is a row of `.btn.btn-sm.btn-ghost`
+  ("Open session ↗", "Cancel task" with `data-ui-confirm`), laid out as
+  `.ui-draft-actions` is: it wraps, and each button keeps its own width (the
+  card itself is a grid, which would stretch them).
 - `.ui-draft` in a `.ui-msg`: text written for someone else, to copy and send
   by hand: `.ui-draft-label`, `.ui-draft-text` (give it an id),
   `.ui-draft-actions` with a `.btn.btn-sm` `data-ui-copy="#id"` button and any `.btn.btn-sm.btn-ghost` link.
@@ -781,7 +785,7 @@ What `ui.js` does for a `[data-ui-chat]`:
   to fetch what it missed. Text from the stream and from `add` is text, never
   HTML; only `item` takes markup (the app's own, from its server).
 - `trackerui.chat(el)` returns `{add({text, mine, who, id}), typing(on, label),
-  item(id, html), delta(id, text), sys(text), stream(url), send(text), close()}`
+  item(id, html), delta(id, text), done(id), sys(text), stream(url), send(text), close()}`
   for an app's own script. A chat replaced by `trackerui.refresh` closes its
   stream and the new one starts its own; a log swapped under it (an
   `ol.ui-chat-log[data-ui-refresh][id]`, v0.9.1) keeps the stream, and the
@@ -798,7 +802,9 @@ event; a comment line (`: ping`) every 15–30 s keeps proxies from closing it.
   <ol class="ui-chat-log" aria-live="polite">
     <li class="ui-msg ui-msg-mine" id="m1"><div class="ui-msg-bubble"><div class="ui-msg-text">Find me a hotel</div></div></li>
     <li class="ui-msg" id="c1"><div class="ui-chat-card"><div class="ui-chat-card-head">
-      <span class="ui-chat-card-title">Find a hotel</span><span class="badge accent">Running</span></div></div></li>
+      <span class="ui-chat-card-title">Find a hotel</span><span class="badge accent">Running</span></div>
+      <div class="ui-chat-card-actions"><a class="btn btn-sm btn-ghost" href="/s/c1" target="_blank" rel="noopener noreferrer">Open session ↗</a>
+        <button type="button" class="btn btn-sm btn-ghost" data-ui-confirm="Cancel this task?">Cancel task</button></div></div></li>
     <li class="ui-msg" id="m2"><div class="ui-msg-bubble"><span class="ui-msg-who">Assistant</span>
         <div class="ui-msg-text">I wrote the message for the owner:</div></div>
       <div class="ui-draft"><span class="ui-draft-label">Draft</span><p class="ui-draft-text" id="d1">Hi Marta, …</p>
@@ -815,6 +821,119 @@ event; a comment line (`: ping`) every 15–30 s keeps proxies from closing it.
 
 The demo's `/chat` is this thread, with a stream that types, writes the answer
 word by word and then moves the task card to done.
+
+### Chat page (v0.10)
+
+A page that is one chat puts `.ui-chat-page` on its `[data-ui-chat]`. The page
+is then the screen's height (`100dvh`, so iOS Safari's toolbars and the
+on-screen keyboard are counted; `100vh` where `dvh` is unknown): the top bar and
+whatever comes before the chat in the content (a `.ui-head` with a back link,
+the title, a badge, a ⋮ menu) stay at the top, the composer stays at the
+bottom (the safe area included), and **only the log scrolls** between them.
+The document itself does not scroll. A short thread sits by the composer.
+
+```html
+<div class="ui-head">
+  <a class="btn-icon" href="/chats" aria-label="Back">{{icon "back"}}</a>
+  <h1>Trip to Lisbon</h1><span class="badge accent">Running</span>
+  <div class="ui-end"><details class="ui-menu"><summary class="btn-icon" aria-label="More">{{icon "more"}}</summary>
+    <div class="ui-menu-items">…</div></details></div>
+</div>
+<section class="ui-chat ui-chat-page" data-ui-chat data-ui-chat-stream="/c/{{.ID}}/events">
+  <ol class="ui-chat-log" aria-live="polite">…</ol>
+  <form class="ui-chat-composer" action="/c/{{.ID}}/send" method="post" data-ui-chat-send>…</form>
+</section>
+```
+
+`ui.js` keeps the end in view on whichever scrolls: the page for a plain
+`[data-ui-chat]`, the log in a `.ui-chat-page` (any log styled
+`overflow-y: auto` counts). The rules are the same: a row that arrives, a
+message that grows as it streams (`delta`), a row replaced by a taller one, and
+a resize (the keyboard opening, a turned phone) keep a reader who is at the
+end there; a reader who scrolled up is left where they are, and followed again
+once they scroll back to the end. Keep the head to one line: the title
+truncates rather than wraps.
+
+The demo's `/chat/page` is a long thread in this layout.
+
+### Links in text (v0.10)
+
+Text a person or an agent wrote (a task title, a chat message) often carries a
+web address. `{{linkify .Title}}` (Go: `ui.Linkify(s string) template.HTML`)
+renders it with every `http(s)` address as a link that opens in a new tab,
+shown as its host and an arrow:
+
+```html
+reservar turno con rolando (<a href="https://www.bcnbarberclub.com/booking-calendar/…?referral=service_list_widget"
+  target="_blank" rel="noopener noreferrer" title="https://www.bcnbarberclub.com/…">bcnbarberclub.com ↗</a>) para …
+```
+
+- The label is the host (and port), lower case, without `www.`; the whole
+  address is the `href` and the `title`.
+- Where an address ends: `.,;:!?'"` at its end are the sentence's, not the
+  address's, and so is a closing `)` or `]` that closes nothing inside it:
+  `(https://serpavi.mivau.gob.es)` links `https://serpavi.mivau.gob.es`, and
+  `https://en.wikipedia.org/wiki/Foo_(bar)` keeps its paren. An address needs a
+  host (`https://` alone is text).
+- Everything else is escaped text. Only `http`, `https`, `mailto`, `tel` and
+  `obsidian` hrefs are ever written; `javascript:alert(1)` stays text.
+
+An app's own links (a path into a notes vault, a ticket number) are rules:
+
+```go
+type LinkRule struct {
+	Pattern *regexp.Regexp
+	Href    func(match string) (href string, ok bool) // ok false: the text stays plain
+}
+func LinkifyRules(s string, rules ...LinkRule) template.HTML
+
+vault := ui.LinkRule{Pattern: regexp.MustCompile(`Cards/[a-z0-9_-]+`), Href: func(m string) (string, bool) {
+	if !noteExists(m) {
+		return "", false
+	}
+	return "obsidian://open?vault=Notes&file=" + url.QueryEscape(m), true
+}}
+funcs := template.FuncMap{"linkify": func(s string) template.HTML { return ui.LinkifyRules(s, vault) }}
+```
+
+A rule match is shown as the matched text and an arrow (`Cards/barberclub ↗`),
+its href in the title; an href with another scheme is refused like `ok` false.
+At each point of the text the earliest match wins; an address wins a tie with a
+rule, an earlier rule a tie with a later one. A rule's pattern is matched
+against the rest of the text from where the last match ended. Name the func
+`linkify` to replace the built-in, as above.
+
+In the browser, `trackerui.linkify(el, rules)` does the same to the text inside
+`el`, with the same result: the same text gives the same DOM, so a row the
+server rendered and a row the browser linked cannot be told apart. It rewrites
+text nodes only (`createElement` / `createTextNode`, never HTML), skips text
+already in an `a`, `code`, `pre`, `textarea`, `input`, `button` or `select`, and
+changes nothing when run twice. `rules` is optional:
+`[{re: /Cards\/[a-z0-9_-]+/, href: function (m) { return exists(m) ? 'obsidian://…' : ''; }}]`.
+Rules every call should use go on `trackerui.linkRules`; a page can declare
+them before `ui.js` runs:
+
+```html
+<script>
+  var t = window.trackerui = window.trackerui || {};
+  (t.linkRules = t.linkRules || []).push({re: /Cards\/[a-z0-9_-]+/, href: function (m) { return …; }});
+</script>
+```
+
+`ui.js` links every `[data-ui-linkify]` element once the page's deferred
+scripts have run (so an app script's `linkRules` count), and again in what is
+put in later: a part swapped by `trackerui.refresh`, a chat `item`, a page of
+rows loaded by `data-ui-more`, a row opened by `data-ui-expand`.
+
+In a chat, a message that streams (`delta`) stays plain text while it grows;
+on its `done` event (or `trackerui.chat(el).done(id)`) its `.ui-msg-text` is
+linked, so it ends with the links the server will render for it. Render a saved
+row's text with `{{linkify .Text}}`, or as plain text in a
+`<div class="ui-msg-text" data-ui-linkify>`: both give the same DOM.
+
+The demo's `/links` shows each case linked by the server and by `ui.js`, side
+by side; `check.mjs` compares them, and on `/chat` it streams an answer with an
+address in it ("enlace").
 
 ### Page language (v0.6)
 
@@ -1171,6 +1290,24 @@ Additive: nothing changes for a page without `[data-ui-chat]`. Per app:
 - **An app with a hand-made conversation** (bubbles, a sticky composer of its
   own): move it to this markup and delete the app's rules for it.
 - **Everyone else**: nothing for v0.9.
+
+## Moving an app to v0.10
+
+Additive: nothing changes for a page without the new classes and attributes.
+`linkify` is a new built-in template func; an app that already had its own
+`linkify` keeps it (an app's funcs win). Per app:
+
+- **loops**: task cards get `.ui-chat-card-actions` (Open session ↗, Cancel
+  task); task titles and chat rows render with
+  `{{linkify}}` registered as `ui.LinkifyRules(s, vaultRule)` (the rule's
+  `Href` says no unless the note exists). Messages streamed with the built-in
+  `data-ui-chat-stream` are linked on `done` by themselves; for the vault paths
+  there too, push the same rule onto `trackerui.linkRules`. An app that feeds
+  rows into the chat its own way calls `trackerui.chat(el).done(id)` (or
+  `trackerui.linkify(row.querySelector('.ui-msg-text'))`) when a message is
+  whole. The conversation page becomes `.ui-chat-page`; its own rules for a
+  fixed header or a scrolling log can go.
+- **Everyone else**: nothing for v0.10.
 
 ## Releasing, and what a stale branch costs
 

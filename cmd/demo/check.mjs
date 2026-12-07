@@ -715,6 +715,102 @@ await send('Page.reload', {}); await sleep(1200);
 check('chat: after a reload the page is at the end', await ev(atEndJS), true);
 await desk();
 
+// ==== v0.10 ====
+const waitFor = async (expr, ms = 5000) => { for (let t = 0; t < ms; t += 100) { if (await ev(expr)) return true; await sleep(100); } return false; };
+const barberURL = 'https://www.bcnbarberclub.com/booking-calendar/corte-de-pelo?referral=service_list_widget';
+const vaultHref = 'obsidian://open?vault=Notas&file=Cards%2Fbarberclub';
+// links: each text's child nodes, a link as [label, href, title, target, rel, attribute count]
+const linkDOM = (sel) => ev(`[...document.querySelector(${JSON.stringify(sel)}).childNodes].map(n=>n.nodeType===3?n.data:[n.textContent,n.getAttribute('href'),n.getAttribute('title'),n.getAttribute('target'),n.getAttribute('rel'),n.attributes.length])`);
+const L = (label, href) => [label + ' ↗', href, href, '_blank', 'noopener noreferrer', 4];
+
+// -- links in text: ui.js (data-ui-linkify, trackerui.linkify) gives the DOM the server's ui.LinkifyRules gives
+await nav('http://127.0.0.1:8199/links'); await sleep(300);
+const cases = await ev(`document.querySelectorAll('.ui-link-cases > li').length`);
+check('links: the demo has its cases', cases, 7);
+for (let i = 0; i < cases; i++) {
+  check(`links ${i}: ui.js makes the server's markup`, await ev(`document.getElementById('js-${i}').innerHTML`), await ev(`document.getElementById('go-${i}').innerHTML`));
+}
+check('links: an address in brackets is its host, the brackets text; the vault rule links Cards/barberclub', await linkDOM('#js-0'),
+  ['reservar turno con rolando (', L('bcnbarberclub.com', barberURL), ') para cortarme el pelo en ', L('Cards/barberclub', vaultHref), ' mitad de mes']);
+check('links: (https://serpavi.mivau.gob.es) (ref…) leaves the brackets out', await linkDOM('#js-1'),
+  ['Confirmar en SERPAVI (', L('serpavi.mivau.gob.es', 'https://serpavi.mivau.gob.es'), ') (ref… 2026/114)']);
+check('links: a full stop, a comma and a bang after an address are text', await linkDOM('#js-2'),
+  ['Mirá ', L('example.com', 'https://example.com/a'), '. Después ', L('example.com', 'https://example.com/b'), ', y por último ', L('example.com', 'https://example.com/c'), '!']);
+check('links: a Wikipedia address keeps its balanced brackets', await linkDOM('#js-3'),
+  ['La página ', L('en.wikipedia.org', 'https://en.wikipedia.org/wiki/Foo_(bar)'), ' explica el resto']);
+check('links: javascript: and <script> stay text', [await linkDOM('#js-4'), await ev(`document.querySelectorAll('#js-4 *, #go-4 *').length`)],
+  [['javascript:alert(1) y <script>alert(1)</script> quedan como texto'], 0]);
+check('links: & in the query is &amp; in the markup; a note the vault lacks stays text', [await linkDOM('#js-5'), await ev(`document.getElementById('js-5').innerHTML.includes('href="https://example.com/buscar?q=pelo&amp;zona=gracia"')`)],
+  [['Buscar en ', L('example.com', 'https://example.com/buscar?q=pelo&zona=gracia'), ' o en Cards/nope (no es una nota)'], true]);
+check('links: no host, no link; [address] leaves the square brackets out', await linkDOM('#js-6'),
+  ['https:// no tiene host; [', L('example.org', 'https://example.org/x'), '] sí']);
+check('links: without rules, the same as the server\'s {{linkify}}', await ev(`(()=>{const r=trackerui.linkRules.splice(0);const p=document.createElement('p');p.textContent=document.getElementById('src-plain').textContent;document.body.appendChild(p);trackerui.linkify(p);trackerui.linkRules.push(...r);const out=[p.innerHTML===document.getElementById('go-plain').innerHTML, p.querySelectorAll('a').length];p.remove();return out})()`), [true, 1]);
+check('links: a rule\'s href is only http(s), mailto, tel, obsidian', await ev(`(()=>{const p=document.createElement('p');p.textContent='a #1 b #2 c #3';trackerui.linkify(p,[{re:/#1/,href:()=>'javascript:alert(1)'},{re:/#2/,href:()=>'mailto:a@b.es'},{re:/#3/,href:()=>' data:text/html,x'}]);return [...p.querySelectorAll('a')].map(a=>a.getAttribute('href'))})()`), ['mailto:a@b.es']);
+check('links: running it again changes nothing', await ev(`(()=>{const e=document.getElementById('js-0'),h=e.innerHTML;trackerui.linkify(e);return e.innerHTML===h})()`), true);
+check('links: text in a link, code or a button is left alone', await ev(`(()=>{const p=document.createElement('p');p.innerHTML='<code>https://x.es</code><button>https://x.es</button><a href="/">https://x.es</a>';trackerui.linkify(p);return p.querySelectorAll('a').length})()`), 1);
+await ev(`trackerui.refresh('#swap', new DOMParser().parseFromString('<div id="swap" data-ui-refresh data-ui-linkify>ver https://x.es/a.</div>','text/html'))`); await sleep(200);
+check('links: a part swapped in by trackerui.refresh is linked', await linkDOM('#swap'), ['ver ', L('x.es', 'https://x.es/a'), '.']);
+
+// -- chat: a task card's actions; a streamed answer is plain text until done, then it has the server's links
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/chat'); await sleep(400);
+  check(label + ' chat: the task card\'s actions are a row of buttons at their own width', await ev(`(()=>{const a=document.querySelector('#c1 .ui-chat-card-actions'),b=[...a.children].map(x=>x.getBoundingClientRect()),c=a.closest('.ui-chat-card').getBoundingClientRect();return [getComputedStyle(a).display, getComputedStyle(a).flexWrap, b.length, b.every(r=>r.width<c.width*0.6), b.every(r=>r.left>=c.left&&r.right<=c.right)]})()`), ['flex', 'wrap', 2, true, true]);
+}
+check('1280 chat: the card\'s actions sit side by side', await ev(`(()=>{const b=[...document.querySelectorAll('#c1 .ui-chat-card-actions > *')].map(x=>x.getBoundingClientRect().top);return Math.abs(b[0]-b[1])<2})()`), true);
+await phone();
+await nav('http://127.0.0.1:8199/chat'); await sleep(500);
+check('chat: a server-rendered row has its links (ui.LinkifyRules)', await linkDOM('#m2b .ui-msg-text'),
+  ['reservar turno con rolando (', L('bcnbarberclub.com', barberURL), ') para cortarme el pelo en ', L('Cards/barberclub', vaultHref), ' mitad de mes']);
+await ev(`(()=>{const t=document.getElementById('chat-t');t.value='enlace';t.form.requestSubmit()})()`);
+await waitFor(`(document.querySelector('.ui-msg-streaming .ui-msg-text')||{}).textContent?.includes('bcnbarberclub.com/booking')`);
+check('chat: while it streams, the answer is plain text', await ev(`(()=>{const m=document.querySelector('.ui-msg-streaming .ui-msg-text');return m?[m.querySelectorAll('a').length, m.textContent.includes('https://www.bcnbarberclub.com/booking')]:null})()`), [0, true]);
+await waitFor(`!document.querySelector('.ui-msg-streaming')`);
+const streamed = `[...document.querySelectorAll('.ui-chat-log > .ui-msg:not(.ui-msg-mine):not(#c1)')].pop()`;
+check('chat: done: the streamed answer has the links the server makes', [await ev(`${streamed}.querySelector('.ui-msg-text').innerHTML === document.querySelector('#m2b .ui-msg-text').innerHTML`), await ev(`${streamed}.querySelectorAll('.ui-msg-text a').length`), await ev(`${streamed}.querySelector('.ui-msg-text a').getAttribute('href')`)], [true, 2, barberURL]);
+check('chat: an item row\'s [data-ui-linkify] text is linked', await ev(`(()=>{trackerui.chat(document.querySelector('[data-ui-chat]')).item('m2','<li class="ui-msg" id="m2"><div class="ui-msg-bubble"><div class="ui-msg-text" data-ui-linkify>ver https://x.es/a.</div></div></li>');return document.querySelector('#m2 a')?.getAttribute('href')})()`), 'https://x.es/a');
+await desk();
+
+// -- a page that is one chat (.ui-chat-page): the top stays, the composer stays, only the log scrolls
+const cp = () => ev(`(()=>{const s=document.scrollingElement,l=document.querySelector('.ui-chat-log'),c=document.querySelector('.ui-chat-composer');return {doc:s.scrollTop, docScrolls:s.scrollHeight>s.clientHeight, logScrolls:l.scrollHeight>l.clientHeight+100, end:l.scrollHeight-l.scrollTop-l.clientHeight<2, top:l.scrollTop, bar:Math.round(document.querySelector('.topbar').getBoundingClientRect().top), head:Math.round(document.querySelector('.ui-head').getBoundingClientRect().top), composer:Math.abs(c.getBoundingClientRect().bottom-innerHeight)<2}})()`);
+const say = (text) => ev(`fetch('/chat/send',{method:'POST',body:new URLSearchParams({text:${JSON.stringify(text)}})}).then(r=>r.status)`);
+for (const [label, setup] of [['390', phone], ['1280', desk]]) {
+  await setup();
+  await nav('http://127.0.0.1:8199/chat/page'); await sleep(600);
+  const s0 = await cp();
+  check(label + ' chat page: opens at the end of the log; the page itself does not scroll', [s0.doc, s0.docScrolls, s0.logScrolls, s0.end, s0.bar, s0.composer], [0, false, true, true, 0, true]);
+  await ev(`document.querySelector('.ui-chat-log').scrollTop = 200`); await ev(`scrollTo(0, 500); document.getElementById('chat-t').focus()`); await sleep(200);
+  const s1 = await cp();
+  check(label + ' chat page: the log scrolls; the top bar, the head and the composer stay put', [s1.top, s1.doc, s1.bar, s1.head === s0.head, s1.composer], [200, 0, 0, true, true]);
+  if (label === '1280') {
+    const lb = await ev(`(()=>{const r=document.querySelector('.ui-chat-log').getBoundingClientRect();return [r.left+r.width/2, r.top+r.height/2]})()`);
+    await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x: lb[0], y: lb[1], deltaX: 0, deltaY: 300 }); await sleep(400);
+    const s2 = await cp();
+    check(label + ' chat page: the wheel scrolls the log, not the page', [s2.top > 200, s2.doc, s2.bar, s2.head === s0.head], [true, 0, 0, true]);
+  }
+  // at the end: a streamed answer keeps the end in view
+  await ev(`(()=>{const l=document.querySelector('.ui-chat-log');l.scrollTop=l.scrollHeight})()`); await sleep(150);
+  await say('largo');
+  await waitFor(`!!document.querySelector('.ui-msg-streaming')`); await sleep(600);
+  check(label + ' chat page: streaming, the log stays at the end', [(await cp()).end, (await cp()).doc, await ev(`!!document.querySelector('.ui-msg-streaming')`)], [true, 0, true]);
+  await waitFor(`!document.querySelector('.ui-msg-streaming')`); await sleep(100);
+  check(label + ' chat page: done, still at the end', [(await cp()).end, (await cp()).doc], [true, 0]);
+  // scrolled up: a delta does not pull the reader down
+  await ev(`document.querySelector('.ui-chat-log').scrollTop = 0`); await sleep(150);
+  await say('largo');
+  await waitFor(`!!document.querySelector('.ui-msg-streaming')`); await sleep(600);
+  check(label + ' chat page: scrolled up, the stream leaves the log where the reader put it', [(await cp()).top, (await cp()).doc], [0, 0]);
+  await waitFor(`!document.querySelector('.ui-msg-streaming')`); await sleep(100);
+  check(label + ' chat page: scrolled up, done leaves it there too', (await cp()).top, 0);
+  // back at the end: followed again
+  await ev(`(()=>{const l=document.querySelector('.ui-chat-log');l.scrollTop=l.scrollHeight})()`); await sleep(150);
+  await say('largo');
+  await waitFor(`!!document.querySelector('.ui-msg-streaming')`); await sleep(600);
+  check(label + ' chat page: back at the end, the stream is followed again', (await cp()).end, true);
+  await waitFor(`!document.querySelector('.ui-msg-streaming')`); await sleep(100);
+}
+await desk();
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);
