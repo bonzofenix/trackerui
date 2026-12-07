@@ -137,3 +137,19 @@ func TestChatV010(t *testing.T) {
 		t.Error("linkify must build links with createElement / createTextNode")
 	}
 }
+
+// v0.12.1: a chat closes its stream when the page is left (a page in the back/forward cache must not hold one of the
+// browser's 6 connections per host) and opens it again, with ui:chatreconnect, when the page is shown from that cache.
+func TestChatStreamPagehide(t *testing.T) {
+	j := js(t)
+	for _, want := range []string{
+		"window.addEventListener('pagehide', hide);", "window.addEventListener('pageshow', show);",
+		"if (!paused || !e.persisted || !document.contains(root)) return;",
+		"lost = true;\n      stream(streamURL);",
+		"window.removeEventListener('pagehide', hide);",
+	} {
+		if !strings.Contains(j, want) {
+			t.Errorf("ui.js lacks %q", want)
+		}
+	}
+}
