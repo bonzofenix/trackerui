@@ -1999,7 +1999,7 @@
     // [data-ui-refresh][id] log) under a chat whose stream stays open.
     function L() { return root.querySelector('.ui-chat-log'); }
     var form = root.querySelector('form.ui-chat-composer');
-    var source = null, lost = false;
+    var source = null, lost = false, streamURL = '', paused = false;
 
     function fire(name, detail) { root.dispatchEvent(new CustomEvent(name, {bubbles: true, detail: detail})); }
 
@@ -2120,6 +2120,8 @@
 
     function stream(url) {
       if (source) source.close();
+      source = null;
+      streamURL = url || '';
       if (!url || !window.EventSource) return null;
       source = new EventSource(url, {withCredentials: true});
       source.addEventListener('typing', function (e) { var d = data(e); typing(d.on !== false, d.label); fire('ui:chat', {type: 'typing', data: d}); });
@@ -2220,6 +2222,24 @@
     });
 
     if (root.getAttribute('data-ui-chat-stream')) stream(root.getAttribute('data-ui-chat-stream'));
+    // Leaving the page closes its stream (v0.12.1): a page kept in the back/forward cache
+    // would hold its connection open, and a browser has 6 per host over HTTP/1.1, so a
+    // few chats visited in a row left the app's own requests queued behind them. Back
+    // on the page, the stream opens again and ui:chatreconnect fetches what it missed.
+    function hide() {
+      if (!source) return;
+      source.close();
+      source = null;
+      paused = true;
+    }
+    function show(e) {
+      if (!paused || !e.persisted || !document.contains(root)) return;
+      paused = false;
+      lost = true;
+      stream(streamURL);
+    }
+    window.addEventListener('pagehide', hide);
+    window.addEventListener('pageshow', show);
     if (!location.hash) {
       // a reload lands at the end too: the browser would put back the old
       // scroll position, which is short of the rows that came since (v0.9.2)
@@ -2233,6 +2253,9 @@
       close: function () {
         if (source) source.close();
         source = null;
+        paused = false;
+        window.removeEventListener('pagehide', hide);
+        window.removeEventListener('pageshow', show);
         window.removeEventListener('scroll', track);
         window.removeEventListener('resize', keep);
         if (window.visualViewport) window.visualViewport.removeEventListener('resize', keep);

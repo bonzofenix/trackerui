@@ -783,7 +783,10 @@ What `ui.js` does for a `[data-ui-chat]`:
   Every event also fires `ui:chat` `{type, data}` on the `[data-ui-chat]`. When
   the connection drops, the chat shows "Connection lost · reconnecting…"
   (`data-ui-chat-offline`); when it is back, `ui:chatreconnect` tells the app
-  to fetch what it missed. Text from the stream and from `add` is text, never
+  to fetch what it missed. Leaving the page (`pagehide`) closes the stream, so
+  a page in the back/forward cache holds no connection (browsers allow 6 per
+  host over HTTP/1.1); coming back to it opens the stream again and fires
+  `ui:chatreconnect` (v0.12.1). Text from the stream and from `add` is text, never
   HTML; only `item` takes markup (the app's own, from its server).
 - `trackerui.chat(el)` returns `{add({text, mine, who, id}), typing(on, label),
   item(id, html), delta(id, text), done(id), sys(text), stream(url), send(text), close()}`
