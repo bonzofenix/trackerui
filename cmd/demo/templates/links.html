@@ -1,0 +1,22 @@
+{{define "content"}}
+{{/* Links in text (v0.10). Each text twice: linked by the server
+     ({{linkifyVault .}}, ui.LinkifyRules with the vault rule) and by ui.js
+     (data-ui-linkify, with the same rule on trackerui.linkRules). The two
+     must come out as the same DOM; check.mjs compares them. */}}
+<div class="ui-head"><h1>Enlaces</h1></div>
+<p class="muted">Las direcciones web se ven como su dominio y una flecha, y abren en otra pestaña; <code>Cards/…</code> abre la nota cuando existe. El resto es texto.</p>
+<ol class="ui-link-cases">
+  {{range $i, $t := .Cases}}<li class="card">
+    <p class="muted small">Servidor</p>
+    <p id="go-{{$i}}">{{linkifyVault $t}}</p>
+    <p class="muted small">Navegador</p>
+    <p id="js-{{$i}}" data-ui-linkify>{{$t}}</p>
+  </li>{{end}}
+</ol>
+<h2>Sin reglas</h2>
+<p id="go-plain">{{linkify (index .Cases 0)}}</p>
+<p id="src-plain" hidden>{{index .Cases 0}}</p>
+<h2>Cambiado por trackerui.refresh</h2>
+<div id="swap" data-ui-refresh><p class="muted">(check.mjs pone acá un texto nuevo)</p></div>
+{{template "linkrules"}}
+{{end}}

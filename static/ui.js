@@ -44,7 +44,11 @@
 //                           (posted with fetch when it has data-ui-chat-send, the text shown at once),
 //                           a typing row, and a server-sent event stream (data-ui-chat-stream=URL):
 //                           typing / delta / item / done / fail events; ui:chat, ui:chatdone, ui:chatsent,
-//                           ui:chatreconnect; trackerui.chat(root) for add / typing / item / stream
+//                           ui:chatreconnect; trackerui.chat(root) for add / typing / item / delta / done / stream;
+//                           in a .ui-chat-page (v0.10) the log scrolls, not the page, and is kept at the end
+//   [data-ui-linkify]          its text's web addresses become links (v0.10), as ui.Linkify does on the server;
+//                           trackerui.linkify(el, rules) and trackerui.linkRules for an app's own links;
+//                           a streamed chat message is linked on its done event
 //   trackerui.toast(text, {undo: fn})   a short status message, optional Undo
 (function () {
   'use strict';
@@ -1499,6 +1503,145 @@
   // A card that was removed or swapped under the pointer must not stay "hovered".
   document.addEventListener('ui:refreshed', hoverEnd);
 
+  // ---- links in text (v0.10) -------------------------------------------------
+  // linkify(el, rules) turns the web addresses in el's text into links that open
+  // in a new tab, shown as their host and an arrow ("bcnbarberclub.com ↗", the
+  // whole address in the title), as ui.Linkify does on the server: the same
+  // text gives the same DOM. rules ({re: RegExp, href: fn(match) -> href or ''})
+  // and trackerui.linkRules add an app's own links (a vault path). Only text
+  // nodes are rewritten, with createElement/createTextNode; text already in a
+  // link, code, pre or a control is left alone, so running it twice changes
+  // nothing.
+
+  var linkURL = /https?:\/\/[^\t\n\v\f\r \u00a0\u2028\u2029<>"]+/i;
+  var linkSkip = 'a, code, pre, textarea, input, button, select, script, style';
+
+  function countOf(s, c) { return s.split(c).length - 1; }
+
+  // linkEnd takes sentence punctuation, and a bracket that closes nothing
+  // inside the address, off its end (ui.linkEnd).
+  function linkEnd(u) {
+    while (u.length) {
+      var c = u.charAt(u.length - 1);
+      if (".,;:!?'\"".indexOf(c) < 0 &&
+          !(c === ')' && countOf(u, ')') > countOf(u, '(')) &&
+          !(c === ']' && countOf(u, ']') > countOf(u, '['))) return u;
+      u = u.slice(0, -1);
+    }
+    return u;
+  }
+
+  // linkHost is what an address is shown as: host (and port), lower case, no
+  // "www."; '' when it has none (ui.linkHost).
+  function linkHost(u) {
+    var i = u.indexOf('://');
+    if (i < 0) return '';
+    var a = u.slice(i + 3), j = a.search(/[\/?#]/);
+    if (j >= 0) a = a.slice(0, j);
+    j = a.lastIndexOf('@');
+    if (j >= 0) a = a.slice(j + 1);
+    var name = a;
+    j = name.indexOf(':');
+    if (j >= 0 && name.charAt(0) !== '[') name = name.slice(0, j);
+    if (!/[A-Za-z0-9\u0080-\uffff]/.test(name)) return '';
+    a = a.toLowerCase();
+    if (a.indexOf('www.') === 0 && a.length > 4) a = a.slice(4);
+    return a;
+  }
+
+  // safeHref: only http, https, mailto, tel and obsidian, and nothing a
+  // browser would strip to find another scheme (ui.safeHref).
+  function safeHref(h) {
+    if (typeof h !== 'string' || /[\u0000-\u0020\u007f]/.test(h)) return false;
+    var m = /^([A-Za-z][A-Za-z0-9+.\-]*):/.exec(h);
+    return !!m && /^(https?|mailto|tel|obsidian)$/i.test(m[1]);
+  }
+
+  // linkParts splits s into plain text ({text}) and links ({text, href}). At
+  // each point the earliest match wins: the address first, then the rules in
+  // order. A rule's pattern runs on the rest of the text, as Go's does.
+  function linkParts(s, rules) {
+    var out = [], pos = 0;
+    function plain(t) {
+      if (!t) return;
+      var last = out[out.length - 1];
+      if (last && !last.href) last.text += t; else out.push({text: t});
+    }
+    while (pos < s.length) {
+      var rest = s.slice(pos), start = -1, end = 0, rule = -1, m = linkURL.exec(rest);
+      if (m) { start = m.index; end = m.index + m[0].length; }
+      for (var i = 0; i < rules.length; i++) {
+        var r = rules[i];
+        if (!r || !(r.re instanceof RegExp) || typeof r.href !== 'function') continue;
+        r.re.lastIndex = 0;
+        var n = r.re.exec(rest);
+        if (!n || !n[0].length) continue;
+        if (start < 0 || n.index < start) { start = n.index; end = n.index + n[0].length; rule = i; }
+      }
+      if (start < 0) { plain(rest); break; }
+      plain(rest.slice(0, start));
+      var match = rest.slice(start, end);
+      if (rule < 0) {
+        var u = linkEnd(match), host = linkHost(u);
+        end = start + u.length;
+        if (host) out.push({text: host, href: u}); else plain(u);
+      } else {
+        var href = '';
+        try { href = rules[rule].href(match); } catch (x) { /* a broken rule links nothing */ }
+        if (href && safeHref(href)) out.push({text: match, href: href}); else plain(match);
+      }
+      pos += end;
+    }
+    return out;
+  }
+
+  function linkify(el, rules) {
+    if (!el || !el.ownerDocument) return el;
+    var all = (rules || []).concat((window.trackerui && window.trackerui.linkRules) || []);
+    el.normalize();   // a streamed message arrives as one text node per delta
+    var w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, null), nodes = [], t;
+    while ((t = w.nextNode())) {
+      if (t.parentNode && t.parentNode.closest && t.parentNode.closest(linkSkip)) continue;
+      nodes.push(t);
+    }
+    nodes.forEach(function (node) {
+      var parts = linkParts(node.data, all);
+      if (parts.length === 1 && !parts[0].href) return;
+      var f = document.createDocumentFragment();
+      parts.forEach(function (p) {
+        if (!p.href) { f.appendChild(document.createTextNode(p.text)); return; }
+        var a = document.createElement('a');
+        a.setAttribute('href', p.href);
+        a.setAttribute('target', '_blank');
+        a.setAttribute('rel', 'noopener noreferrer');
+        a.setAttribute('title', p.href);
+        a.textContent = p.text + ' ↗';
+        f.appendChild(a);
+      });
+      node.parentNode.replaceChild(f, node);
+    });
+    return el;
+  }
+
+  // linkifyIn links every [data-ui-linkify] in (and at) root: on load, and on
+  // what is put in later (a refresh, a chat item, a page loaded more, an
+  // opened row).
+  function linkifyIn(root) {
+    if (!root || !root.querySelectorAll) return;
+    if (root.matches && root.matches('[data-ui-linkify]')) linkify(root);
+    root.querySelectorAll('[data-ui-linkify]').forEach(function (n) { linkify(n); });
+  }
+  // After the deferred scripts (an app's own pushes its linkRules first); a
+  // second run changes nothing, so load is a fallback for a late ui.js.
+  if (document.readyState === 'complete') linkifyIn(document.body);
+  else {
+    document.addEventListener('DOMContentLoaded', function () { linkifyIn(document.body); });
+    window.addEventListener('load', function () { linkifyIn(document.body); });
+  }
+  document.addEventListener('ui:refreshed', function (e) { linkifyIn(e.detail && e.detail.node); });
+  document.addEventListener('ui:loaded', function (e) { ((e.detail && e.detail.nodes) || []).forEach(linkifyIn); });
+  document.addEventListener('ui:expanded', function (e) { linkifyIn(e.detail && e.detail.panel); });
+
   // ---- chat (v0.9) ---------------------------------------------------------
   // A thread between "me" (.ui-msg.ui-msg-mine, right) and the other side (left). The
   // page renders what is there; this keeps the end in view, sends the composer
@@ -1511,9 +1654,13 @@
   //   event: fail    data: {"text": "…"}                    a system row with the text; the typing row goes
   // Every event is also fired as ui:chat {type, data} on the [data-ui-chat].
 
+  // The thread scrolls with the page, or (.ui-chat-page, v0.10) in its own log:
+  // whichever scrolls is the one kept at the end.
   function scroller() { return document.scrollingElement || document.documentElement; }
-  function atEnd() { var s = scroller(); return s.scrollHeight - s.scrollTop - s.clientHeight < 120; }
-  function toEnd() { var s = scroller(); s.scrollTop = s.scrollHeight; }
+  function scrollerOf(log) {
+    var o = log ? getComputedStyle(log).overflowY : '';
+    return o === 'auto' || o === 'scroll' ? log : scroller();
+  }
 
   var chats = [];
 
@@ -1529,6 +1676,20 @@
     function fire(name, detail) { root.dispatchEvent(new CustomEvent(name, {bubbles: true, detail: detail})); }
 
     function typingRow() { return L().querySelector('[data-ui-typing]'); }
+
+    // atEnd: the reader is at (or near) the newest row; a reader who scrolled
+    // up is left where they are, and followed again once back at the end.
+    function atEnd() { var s = scrollerOf(L()); return s.scrollHeight - s.scrollTop - s.clientHeight < 120; }
+    function toEnd() { var s = scrollerOf(L()); s.scrollTop = s.scrollHeight; }
+    // pinned is atEnd as of the last scroll: what a resize (the on-screen
+    // keyboard, a rotated phone) keeps, since by then the end has moved.
+    var pinned = true;
+    function track() { pinned = atEnd(); }
+    root.addEventListener('scroll', track, true);   // the log's own scroll (capture: scroll does not bubble)
+    window.addEventListener('scroll', track, {passive: true});
+    function keep() { if (pinned) toEnd(); }
+    window.addEventListener('resize', keep);
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', keep);
 
     // put adds a row before the typing row, keeping the end in view when the
     // reader was there (or when it is their own message).
@@ -1578,6 +1739,7 @@
       tpl.innerHTML = String(html || '').trim();
       var li = tpl.content.firstElementChild;
       if (!li) return null;
+      linkifyIn(li);   // its [data-ui-linkify] text, as on a page load (v0.10)
       // in place of #id (the row may carry another id: a streamed message
       // replaced by the saved one), else of the row with its own id, else appended
       var old = (id && document.getElementById(id)) || (li.id && document.getElementById(li.id));
@@ -1604,6 +1766,20 @@
       return li;
     }
 
+    // done: message id is whole. It streamed as plain text; now its links are
+    // made (v0.10), so it reads as the server's rendering of it will.
+    function done(id) {
+      var li = id && document.getElementById(id);
+      if (li && L().contains(li)) {
+        li.classList.remove('ui-msg-streaming');
+        var end = atEnd(), t = li.querySelector('.ui-msg-text');
+        if (t) linkify(t);
+        if (end) toEnd();
+      }
+      typing(false);
+      return li || null;
+    }
+
     function sys(text) {
       var li = document.createElement('li');
       li.className = 'ui-msg-sys';
@@ -1622,9 +1798,8 @@
       source.addEventListener('delta', function (e) { var d = data(e); delta(d.id, d.text); fire('ui:chat', {type: 'delta', data: d}); });
       source.addEventListener('item', function (e) { var d = data(e); item(d.id, d.html); fire('ui:chat', {type: 'item', data: d}); });
       source.addEventListener('done', function (e) {
-        var d = data(e), li = d.id && document.getElementById(d.id);
-        if (li) li.classList.remove('ui-msg-streaming');
-        typing(false);
+        var d = data(e);
+        done(d.id);
         fire('ui:chat', {type: 'done', data: d});
         fire('ui:chatdone', d);
       });
@@ -1726,8 +1901,14 @@
       if (document.readyState !== 'complete') window.addEventListener('load', toEnd);
     }
 
-    root.uiChat = {add: add, typing: typing, item: item, delta: delta, sys: sys, stream: stream, send: send,
-      close: function () { if (source) source.close(); source = null; }};
+    root.uiChat = {add: add, typing: typing, item: item, delta: delta, done: done, sys: sys, stream: stream, send: send,
+      close: function () {
+        if (source) source.close();
+        source = null;
+        window.removeEventListener('scroll', track);
+        window.removeEventListener('resize', keep);
+        if (window.visualViewport) window.visualViewport.removeEventListener('resize', keep);
+      }};
     return root.uiChat;
   }
 
@@ -1764,4 +1945,6 @@
   api.expand = Expand;
   api.refresh = refresh;
   api.chat = Chat;
+  api.linkify = linkify;
+  api.linkRules = api.linkRules || [];
 })();

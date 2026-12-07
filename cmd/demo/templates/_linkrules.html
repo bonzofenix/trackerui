@@ -1,0 +1,13 @@
+{{/* The demo's vault rule for ui.js (v0.10), the same as vaultRule in main.go:
+     Cards/<note> opens the note in Obsidian when the vault has it. Pushed onto
+     trackerui.linkRules before ui.js runs (it keeps the array), so the
+     [data-ui-linkify] text and the streamed messages get it too. */}}
+{{define "linkrules"}}<script>
+(function () {
+  var notes = {'Cards/barberclub': true};
+  var t = window.trackerui = window.trackerui || {};
+  (t.linkRules = t.linkRules || []).push({re: /Cards\/[a-z0-9_-]+/, href: function (m) {
+    return notes[m] ? 'obsidian://open?vault=Notas&file=' + encodeURIComponent(m) : '';
+  }});
+})();
+</script>{{end}}

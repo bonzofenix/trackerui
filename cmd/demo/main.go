@@ -11,12 +11,14 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"html/template"
 	"io"
 	"log"
 	"math"
 	"net"
 	"net/http"
 	"net/url"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -56,6 +58,54 @@ type page struct {
 	Log    []string
 	Cards  []ui.MediaCard
 	Charts []ui.Chart
+	Text   string    // the chat's server-rendered message with links (v0.10)
+	Cases  []string  // /links: text linked by the server and by ui.js
+	Chat   []chatMsg // /chat/page: a long thread
+}
+
+type chatMsg struct {
+	ID   string
+	Mine bool
+	Text string
+}
+
+// barber is a task title as loops writes them: an address in brackets and a
+// path into the notes vault. The chat shows it rendered by the server, and the
+// stream sends it as the answer to "enlace", to be linked in the browser.
+const barber = "reservar turno con rolando (https://www.bcnbarberclub.com/booking-calendar/corte-de-pelo?referral=service_list_widget) para cortarme el pelo en Cards/barberclub mitad de mes"
+
+// vault is the notes the demo's vault rule knows: Cards/barberclub is a note,
+// any other Cards/... path stays text. _linkrules.html is the same rule in JS.
+var vault = map[string]bool{"Cards/barberclub": true}
+
+var vaultRule = ui.LinkRule{Pattern: regexp.MustCompile(`Cards/[a-z0-9_-]+`), Href: func(m string) (string, bool) {
+	if !vault[m] {
+		return "", false
+	}
+	return "obsidian://open?vault=Notas&file=" + url.QueryEscape(m), true
+}}
+
+// linkCases is /links: each text linked by ui.LinkifyRules and by ui.js, which
+// check.mjs compares.
+var linkCases = []string{
+	barber,
+	"Confirmar en SERPAVI (https://serpavi.mivau.gob.es) (ref… 2026/114)",
+	"Mirá https://example.com/a. Después https://example.com/b, y por último https://example.com/c!",
+	"La página https://en.wikipedia.org/wiki/Foo_(bar) explica el resto",
+	"javascript:alert(1) y <script>alert(1)</script> quedan como texto",
+	"Buscar en https://example.com/buscar?q=pelo&zona=gracia o en Cards/nope (no es una nota)",
+	"https:// no tiene host; [https://example.org/x] sí",
+}
+
+// chunks cuts s into n-rune pieces: a streamed answer whose address arrives
+// across several deltas.
+func chunks(s string, n int) []string {
+	r := []rune(s)
+	var out []string
+	for i := 0; i < len(r); i += n {
+		out = append(out, string(r[i:min(i+n, len(r))]))
+	}
+	return out
 }
 
 type like struct {
@@ -255,7 +305,9 @@ func access(secret string) ui.Access {
 }
 
 func main() {
-	r, err := ui.NewRenderer(tmplFS, "templates", nil)
+	r, err := ui.NewRenderer(tmplFS, "templates", template.FuncMap{
+		"linkifyVault": func(s string) template.HTML { return ui.LinkifyRules(s, vaultRule) },
+	})
 	if err != nil {
 		log.Fatal(err)
 	}
@@ -652,7 +704,25 @@ func main() {
 		}
 	}
 	mux.HandleFunc("GET /chat", func(w http.ResponseWriter, req *http.Request) {
-		show(w, "chat", page{Layout: layout(req, "Conversación", "/chat", "/")})
+		show(w, "chat", page{Layout: layout(req, "Conversación", "/chat", "/"), Text: barber})
+	})
+	// A page that is one chat (v0.10): a long thread in a log that scrolls on its own.
+	mux.HandleFunc("GET /chat/page", func(w http.ResponseWriter, req *http.Request) {
+		var msgs []chatMsg
+		for i := 1; i <= 30; i++ {
+			t := fmt.Sprintf("Mensaje %d: ¿seguimos con el viaje? Hay que cerrar hotel, vuelo y la cena del sábado.", i)
+			if i%2 == 0 {
+				t = fmt.Sprintf("Respuesta %d: sí, lo miro y te aviso. Lo dejo anotado en Cards/barberclub por ahora.", i)
+			}
+			msgs = append(msgs, chatMsg{ID: fmt.Sprintf("p%d", i), Mine: i%2 == 1, Text: t})
+		}
+		l := layout(req, "Viaje a Lisboa", "/chat", "/chat")
+		l.Search = nil
+		show(w, "chatpage", page{Layout: l, Chat: msgs})
+	})
+	// Links in text (v0.10): the same texts linked by the server (ui.LinkifyRules) and by ui.js.
+	mux.HandleFunc("GET /links", func(w http.ResponseWriter, req *http.Request) {
+		show(w, "links", page{Layout: layout(req, "Enlaces", "/links", "/"), Cases: linkCases})
 	})
 	mux.HandleFunc("GET /chat/events", func(w http.ResponseWriter, req *http.Request) {
 		fl, ok := w.(http.Flusher)
@@ -692,16 +762,27 @@ func main() {
 			return
 		}
 		writeJSON(w, 200, map[string]any{"ok": true})
+		// "enlace" answers the barber title in 7-letter deltas (its address split
+		// across several); "largo" answers a long text word by word (/chat/page).
+		parts, step, card := strings.SplitAfter("Perfecto, queda así. Te aviso cuando esté listo.", " "), 80*time.Millisecond, true
+		switch text {
+		case "enlace":
+			parts, step, card = chunks(barber, 7), 50*time.Millisecond, false
+		case "largo":
+			parts, step, card = strings.SplitAfter(strings.Repeat("Miré los tres hoteles y el de Alfama es el que mejor queda: cerca del tranvía, con desayuno y por debajo de lo que dijimos. ", 5), " "), 25*time.Millisecond, false
+		}
 		go func() {
 			time.Sleep(150 * time.Millisecond)
 			chatPush("typing", map[string]any{"on": true})
 			time.Sleep(750 * time.Millisecond)
-			for _, wd := range strings.SplitAfter("Perfecto, queda así. Te aviso cuando esté listo.", " ") {
-				chatPush("delta", map[string]any{"id": id, "text": wd})
-				time.Sleep(80 * time.Millisecond)
+			for _, p := range parts {
+				chatPush("delta", map[string]any{"id": id, "text": p})
+				time.Sleep(step)
 			}
 			chatPush("done", map[string]any{"id": id})
-			chatPush("item", map[string]any{"id": "c1", "html": `<li class="ui-msg" id="c1"><div class="ui-chat-card"><div class="ui-chat-card-head"><span class="ui-chat-card-title">Buscar hotel en Lisboa</span><span class="badge ok">Hecha</span></div><span class="ui-chat-card-sub">Tres opciones encontradas</span></div></li>`})
+			if card {
+				chatPush("item", map[string]any{"id": "c1", "html": `<li class="ui-msg" id="c1"><div class="ui-chat-card"><div class="ui-chat-card-head"><span class="ui-chat-card-title">Buscar hotel en Lisboa</span><span class="badge ok">Hecha</span></div><span class="ui-chat-card-sub">Tres opciones encontradas</span><div class="ui-chat-card-actions"><a class="btn btn-sm btn-ghost" href="https://example.com/sesion/c1" target="_blank" rel="noopener noreferrer">Abrir sesión ↗</a></div></div></li>`})
+			}
 		}()
 	})
 	mux.HandleFunc("GET /chat/_sent", func(w http.ResponseWriter, req *http.Request) {

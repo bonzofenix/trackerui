@@ -1,0 +1,26 @@
+{{define "content"}}
+{{/* A page that is one chat (v0.10): .ui-chat-page on the [data-ui-chat]. The
+     top bar and the head (back, title, badge, ⋮) stay at the top, the composer
+     at the bottom, and only the log scrolls; the page itself does not. */}}
+<div class="ui-head">
+  <a class="btn-icon" href="/chat" aria-label="Volver">{{icon "back"}}</a>
+  <h1>Viaje a Lisboa</h1><span class="badge accent">En curso</span>
+  <div class="ui-end"><details class="ui-menu">
+    <summary class="btn-icon" aria-label="Más acciones">{{icon "more"}}</summary>
+    <div class="ui-menu-items"><a href="/chat">Ver la conversación corta</a><button type="button" data-ui-confirm="¿Archivar la conversación?">Archivar</button></div>
+  </details></div>
+</div>
+<section class="ui-chat ui-chat-page" data-ui-chat data-ui-chat-stream="/chat/events" data-ui-chat-who="Asistente" aria-label="Conversación">
+  <ol class="ui-chat-log" aria-live="polite">
+    <li class="ui-msg-sys">Ayer</li>
+    {{range .Chat}}<li class="ui-msg{{if .Mine}} ui-msg-mine{{end}}" id="{{.ID}}"><div class="ui-msg-bubble">{{if not .Mine}}<span class="ui-msg-who">Asistente</span>{{end}}<div class="ui-msg-text">{{linkifyVault .Text}}</div></div></li>
+    {{end}}
+  </ol>
+  <form class="ui-chat-composer" action="/chat/send" method="post" data-ui-chat-send autocomplete="off">
+    <label class="ui-sr-only" for="chat-t">Mensaje</label>
+    <textarea id="chat-t" name="text" rows="1" maxlength="2000" placeholder="Escribí un mensaje…" data-ui-enter-send></textarea>
+    <button type="submit" class="btn">Enviar</button>
+  </form>
+</section>
+{{template "linkrules"}}
+{{end}}
