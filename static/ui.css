@@ -775,6 +775,14 @@ a.ui-item-title:hover { color: var(--violet-bright); }
 .ui-item-end { display: flex; align-items: center; gap: var(--s1); flex: none;
   font-variant-numeric: tabular-nums; color: var(--muted); }
 .ui-item.done .ui-item-title { color: var(--muted); text-decoration: line-through; }
+/* Unread (v0.13): a row with something new for the user since they last
+ * looked. A violet dot leads the row and the title is bold. The dot is
+ * .ui-dot, which works anywhere (a chip, a heading); give it its own words:
+ * <span class="ui-dot" role="img" aria-label="Unread"></span>. */
+.ui-dot { display: inline-block; flex: none; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--violet-bright); vertical-align: middle; }
+.ui-item > .ui-dot { margin-right: calc(-1 * var(--s1)); }
+.ui-item.ui-unread .ui-item-title { font-weight: 700; color: var(--text); }
 
 /* Page head: title, count, and the one primary action (add). */
 .ui-head { display: flex; align-items: center; gap: var(--s3); margin-bottom: var(--s4); }

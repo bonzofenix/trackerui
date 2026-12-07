@@ -939,6 +939,22 @@ The demo's `/links` shows each case linked by the server and by `ui.js`, side
 by side; `check.mjs` compares them, and on `/chat` it streams an answer with an
 address in it ("enlace").
 
+### Unread dot (v0.13)
+
+A row with something new since the user last looked: add `ui-unread` to the
+`.ui-item` and put a `.ui-dot` first in it. The dot is 8px, round, violet; the
+title turns bold. The dot carries its own words for a screen reader.
+
+```html
+<li class="ui-item ui-unread">
+  <span class="ui-dot" role="img" aria-label="Unread"></span>
+  <div class="ui-item-main"><a class="ui-item-title" href="…">…</a> …</div>
+</li>
+```
+
+`.ui-dot` works anywhere else too (a chip, a heading). The demo's list marks
+rows 2 and 5; `check.mjs` checks the dot and the bold title at 390 and 1280.
+
 ### Snooze picker (v0.12)
 
 Gmail's snooze menu. Any `[data-ui-snooze]` opens one menu titled "Snooze
@@ -1400,6 +1416,11 @@ Additive: nothing changes for a page without `[data-ui-snooze]`. Per app:
   "Snooze" with `data-ui-snooze` per thing, and `data-ui-tz` around them; delete
   the app's preset rendering and its sheet.
 - **Everyone else**: nothing.
+
+## Moving an app to v0.13
+
+Additive: nothing changes for a row without `ui-unread`. An app that shows
+something new on a row (loops: Hermes replied) adds the class and the dot.
 
 ## Releasing, and what a stale branch costs
 
