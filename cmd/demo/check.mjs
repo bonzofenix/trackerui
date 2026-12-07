@@ -822,6 +822,110 @@ for (const [label, setup] of [['390', phone], ['1280', desk]]) {
   check(label + ' chat page: back at the end, the stream is followed again', (await cp()).end, true);
   await waitFor(`!document.querySelector('.ui-msg-streaming')`); await sleep(100);
 }
+// ---- snooze picker -----------------------------------------------------------
+// The presets for a wall clock (Madrid's, from data-ui-now), the popover on a wide screen and the sheet on a phone,
+// a pick posting {"until"}, the toast's Undo, Pick date & time, keys (s, 1-5, Esc), and the deck's quick swipe up.
+const P = (now) => ev(`trackerui.snoozePresets(${JSON.stringify(now)}, document.querySelector('[data-ui-tz]')).map(p=>[p.id,p.until,p.when])`);
+await desk();
+await nav('http://127.0.0.1:8199/snooze?now=2026-12-07T10:15');
+check('snooze presets: Monday 10:15', await P('2026-12-07T10:15'), [['today', '2026-12-07T18:00', '18:00'], ['tomorrow', '2026-12-08T08:00', 'Tue 08:00'],
+  ['week', '2026-12-10T08:00', 'Thu 08:00'], ['weekend', '2026-12-12T08:00', 'Sat 08:00'], ['next', '2026-12-14T08:00', 'Mon 08:00']]);
+check('snooze presets: Monday 17:00 has no Later today', (await P('2026-12-07T17:00')).map((p) => p[0]), ['tomorrow', 'week', 'weekend', 'next']);
+check('snooze presets: Tuesday 16:59', (await P('2026-12-08T16:59')).map((p) => p[0] + ' ' + p[2]), ['today 18:00', 'tomorrow Wed 08:00', 'week Thu 08:00', 'weekend Sat 08:00', 'next Mon 08:00']);
+check('snooze presets: Wednesday drops Later this week', (await P('2026-12-09T09:00')).map((p) => p[0]), ['today', 'tomorrow', 'weekend', 'next']);
+check('snooze presets: Friday night', await P('2026-12-11T22:00'), [['tomorrow', '2026-12-12T08:00', 'Sat 08:00'], ['weekend', '2026-12-12T08:00', 'Sat 08:00'], ['next', '2026-12-14T08:00', 'Mon 08:00']]);
+check('snooze presets: Saturday drops This weekend', (await P('2026-12-12T10:00')).map((p) => p[0] + ' ' + p[2]), ['today 18:00', 'tomorrow Sun 08:00', 'next Mon 08:00']);
+check('snooze presets: Sunday, next week is tomorrow', (await P('2026-12-13T20:00')).map((p) => p[1]), ['2026-12-14T08:00', '2026-12-14T08:00']);
+check('snooze presets: across the year', (await P('2026-12-31T18:00')).map((p) => p[1]), ['2027-01-01T08:00', '2027-01-02T08:00', '2027-01-04T08:00']);
+check('snooze presets: the night the clocks go forward', (await P('2027-03-27T23:30')).map((p) => p[1] + ' ' + p[2]), ['2027-03-28T08:00 Sun 08:00', '2027-03-29T08:00 Mon 08:00']);
+
+const snzPosts = () => ev(`fetch('/_snoozer').then(r=>r.json())`);
+const snzReset = () => ev(`fetch('/snoozer/_reset',{method:'POST'}).then(()=>1)`);
+const dlgOpen = () => ev(`!!document.querySelector('dialog.ui-snooze[open]')`);
+const opts = () => ev(`[...document.querySelectorAll('dialog.ui-snooze[open] .ui-snooze-opt')].map(b=>b.innerText.replace(/\\s+/g,' ').trim())`);
+const toastText = () => ev(`[...document.querySelectorAll('.ui-toast')].map(t=>t.firstChild.textContent).pop()||''`);
+const rowHidden = (id) => ev(`document.querySelector('#snz-rows [data-ui-id="${id}"]').hidden`);
+const clickRow = (id) => ev(`document.querySelector('#snz-rows [data-ui-id="${id}"] [data-ui-snooze]').click()`);
+await snzReset();
+await ev(`window.__snz=[];['ui:snoozed','ui:unsnoozed'].forEach(n=>document.addEventListener(n,e=>window.__snz.push(n+' '+e.detail.id+' '+e.detail.until)))`);
+await clickRow(1); await sleep(200);
+check('snooze: a row\'s clock opens "Snooze until…"', [await dlgOpen(), await ev(`document.querySelector('.ui-snooze-head').textContent`)], [true, 'Snooze until…']);
+check('snooze: Monday 10:15 lists the five presets with their times, then Pick date & time', await opts(),
+  ['Later today 18:00', 'Tomorrow Tue 08:00', 'Later this week Thu 08:00', 'This weekend Sat 08:00', 'Next week Mon 08:00', 'Pick date & time']);
+check('snooze: on a wide screen it is a popover by its trigger, the first time focused', await ev(`(()=>{const d=document.querySelector('dialog.ui-snooze'),r=d.getBoundingClientRect(),t=document.querySelector('#snz-rows [data-ui-id="1"] [data-ui-snooze]').getBoundingClientRect();
+  return [d.classList.contains('ui-snooze-sheet'), r.width <= 320, Math.abs(r.top-(t.bottom+6))<2 || Math.abs(r.bottom-(t.top-6))<2, r.right<=innerWidth, document.activeElement.getAttribute('data-ui-snooze-id')]})()`), [false, true, true, true, 'today']);
+await ev(`[...document.querySelectorAll('.ui-snooze-opt')].find(b=>b.textContent.startsWith('Tomorrow')).click()`); await sleep(300);
+check('snooze: one tap posts {"until"} and the row leaves', [await snzPosts(), await rowHidden(1), await dlgOpen()], [['1 {"until":"2026-12-08T08:00"}'], true, false]);
+check('snooze: the toast says until when, with Undo', [await toastText(), await ev(`[...document.querySelectorAll('.ui-toast')].pop().querySelector('button').textContent`)], ['Snoozed until Tue 08:00', 'Undo']);
+await ev(`[...document.querySelectorAll('.ui-toast')].pop().querySelector('button').click()`); await sleep(300);
+check('snooze: Undo posts data-ui-undo and the row is back', [(await snzPosts()).pop(), await rowHidden(1)], ['1 undo', false]);
+check('snooze: ui:snoozed and ui:unsnoozed', await ev(`window.__snz`), ['ui:snoozed 1 2026-12-08T08:00', 'ui:unsnoozed 1 2026-12-08T08:00']);
+await clickRow(2); await sleep(200);
+await key('Escape'); await sleep(100);
+check('snooze: Escape closes, nothing posted', [await dlgOpen(), (await snzPosts()).length], [false, 2]);
+await clickRow(2); await sleep(200);
+await key('ArrowDown'); await key('ArrowDown');
+check('snooze: arrows walk the times', await ev(`document.activeElement.getAttribute('data-ui-snooze-id')`), 'week');
+await key('3', 'Digit3');
+check('snooze: 3 picks the third time (Later this week)', [(await snzPosts()).pop(), await rowHidden(2)], ['2 {"until":"2026-12-10T08:00"}', true]);
+await clickRow(4); await sleep(200);
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: 1200, y: 780, button: 'left', clickCount: 1 });
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: 1200, y: 780, button: 'left', clickCount: 1 }); await sleep(200);
+check('snooze: a click outside closes it', await dlgOpen(), false);
+await clickRow(4); await sleep(200);
+await ev(`document.querySelector('[data-ui-snooze-pick]').click()`); await sleep(150);
+check('snooze: Pick date & time shows a date and a time field (tomorrow, 08:00), the list goes',
+  await ev(`(()=>{const f=document.querySelector('.ui-snooze-pick');return [f.hidden, document.querySelector('.ui-snooze-list').hidden, f.d.type, f.d.value, f.d.min, f.d.max, f.t.type, f.t.value, document.activeElement===f.d]})()`),
+  [false, true, 'date', '2026-12-08', '2026-12-07', '2027-12-07', 'time', '08:00', true]);
+await ev(`(()=>{const f=document.querySelector('.ui-snooze-pick');f.d.value='2026-12-07';f.t.value='09:00';f.requestSubmit()})()`); await sleep(150);
+check('snooze: a time gone by is refused', [await ev(`document.querySelector('.ui-snooze-pick .ui-form-error').textContent`), await dlgOpen()], ['It has to be in the future', true]);
+await ev(`(()=>{const f=document.querySelector('.ui-snooze-pick');f.d.value='2028-01-03';f.requestSubmit()})()`); await sleep(150);
+check('snooze: more than a year is refused', await ev(`document.querySelector('.ui-snooze-pick .ui-form-error').textContent`), 'One year at most');
+await ev(`(()=>{const f=document.querySelector('.ui-snooze-pick');f.d.value='2026-12-24';f.t.value='09:30';f.requestSubmit()})()`); await sleep(300);
+check('snooze: a picked date and time is posted as it is', [(await snzPosts()).pop(), await toastText(), await rowHidden(4)], ['4 {"until":"2026-12-24T09:30"}', 'Snoozed until 24 Dec 09:30', true]);
+await clickRow(3); await sleep(200);
+await key('1', 'Digit1'); await sleep(300);
+check('snooze: refused by the server, the row comes back with its error', [(await snzPosts()).pop(), await rowHidden(3), await toastText()], ['3 {"until":"2026-12-07T18:00"}', false, 'That one is closed']);
+await ev(`document.getElementById('snz-head').click()`); await sleep(200);
+await key('5', 'Digit5'); await sleep(300);
+check('snooze: a header button (no row) posts its own id', [(await snzPosts()).pop(), await ev(`window.__snz.pop()`)], ['head {"until":"2026-12-14T08:00"}', 'ui:snoozed head 2026-12-14T08:00']);
+
+// the deck: s opens the picker for the top card, a pick is the button's action with "until"; up is the quick time
+await snzReset();
+await nav('http://127.0.0.1:8199/snooze?now=2026-12-07T10:15');
+await ev(`document.querySelector('[data-ui-deck]').scrollIntoView()`);
+const deckTop = () => ev(`document.querySelector('[data-ui-deck] [data-ui-deck-card]:not(.leaving):not([hidden]):not(.behind)').getAttribute('data-ui-id')`);
+await key('s', 'KeyS'); await sleep(200);
+check('snooze deck: s opens the picker, the card stays', [await dlgOpen(), await deckTop(), (await snzPosts()).length], [true, '1', 0]);
+await key('Escape'); await sleep(100);
+check('snooze deck: Escape closes it', [await dlgOpen(), await deckTop()], [false, '1']);
+await ev(`document.querySelector('[data-ui-deck] [data-ui-snooze]').click()`); await sleep(200);
+check('snooze deck: the Snooze button opens it too', await dlgOpen(), true);
+await key('2', 'Digit2'); await sleep(400);
+check('snooze deck: 2 = Tomorrow, the card leaves', [(await snzPosts()).pop(), await deckTop(), await toastText()], ['1 {"until":"2026-12-08T08:00"}', '2', 'Snoozed until Tue 08:00']);
+await ev(`document.querySelector('[data-ui-deck] [data-ui-deck-skip]').click()`); await sleep(400);
+await ev(`[...document.querySelectorAll('.ui-toast')].find(t=>t.textContent.startsWith('Snoozed')).querySelector('button').click()`); await sleep(400);
+check('snooze deck: the toast\'s Undo brings that card back on top, past a later skip', [await deckTop(), (await snzPosts()).pop()], ['1', '1 undo']);
+await key('ArrowUp'); await sleep(400);
+check('snooze deck: ArrowUp is the quick Tomorrow, no picker', [await dlgOpen(), (await snzPosts()).pop(), await deckTop()], [false, '1 {"until":"2026-12-08T08:00"}', '3']);
+await key('a', 'KeyA'); await sleep(400);   // 3 is one the demo refuses: keep it for later
+const ub = await ev(`(()=>{const c=document.querySelector('[data-ui-deck] [data-ui-deck-card]:not(.leaving):not([hidden]):not(.behind)');c.scrollIntoView({block:'center'});const r=c.getBoundingClientRect();return [r.left+r.width/2, r.top+r.height/2, r.height]})()`);
+await send('Input.dispatchMouseEvent', { type: 'mousePressed', x: ub[0], y: ub[1], button: 'left', clickCount: 1 });
+for (let i = 1; i <= 10; i++) { await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: ub[0], y: ub[1] - (ub[2] * 0.5 * i) / 10, button: 'left', buttons: 1 }); await sleep(16); }
+await send('Input.dispatchMouseEvent', { type: 'mouseReleased', x: ub[0], y: ub[1] - ub[2] * 0.5, button: 'left', clickCount: 1 }); await sleep(500);
+check('snooze deck: a swipe up is the quick Tomorrow too', [await dlgOpen(), (await snzPosts()).pop(), await deckTop()], [false, '4 {"until":"2026-12-08T08:00"}', '5']);
+
+// a phone: the same menu as a bottom sheet
+await phone();
+await nav('http://127.0.0.1:8199/snooze?now=2026-12-11T18:30');
+await clickRow(5); await sleep(300);
+check('snooze phone: a bottom sheet across the width', await ev(`(()=>{const d=document.querySelector('dialog.ui-snooze[open]'),r=d.getBoundingClientRect();return [d.classList.contains('ui-snooze-sheet'), Math.round(r.left), Math.round(r.width), Math.abs(r.bottom-innerHeight)<2, document.querySelector('.ui-snooze-opt').getBoundingClientRect().height>=52]})()`), [true, 0, 390, true, true]);
+check('snooze phone: Friday 18:30 offers Tomorrow, This weekend, Next week', await opts(), ['Tomorrow Sat 08:00', 'This weekend Sat 08:00', 'Next week Mon 08:00', 'Pick date & time']);
+await key('Escape');
+await nav('http://127.0.0.1:8199/snooze?now=2026-12-07T10:15&lang=es');
+await clickRow(5); await sleep(300);
+check('snooze phone: in Spanish on a Spanish page', [await ev(`document.querySelector('.ui-snooze-head').textContent`), (await opts())[1]], ['Posponer hasta…', 'Mañana mar 08:00']);
+await key('Escape');
 await desk();
 
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');

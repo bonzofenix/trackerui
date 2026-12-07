@@ -1,0 +1,32 @@
+{{define "content"}}
+{{/* The snooze picker: one "Snooze" per thing, opening Gmail's "Snooze until…". The times are Madrid's wall
+     clock (data-ui-tz); ?now=2026-12-07T10:15 fixes the clock the menu starts from (data-ui-now). */}}
+<div data-ui-tz="Europe/Madrid"{{with .Now}} data-ui-now="{{.}}"{{end}}>
+<div class="ui-head"><h1>Snooze</h1>
+  <div class="ui-end"><button type="button" class="btn btn-sm btn-ghost" id="snz-head" data-ui-snooze="/snoozer/{id}"
+    data-ui-undo="/snoozer/{id}/undo" data-ui-id="head">{{icon "clock"}}Snooze</button></div></div>
+<ul class="ui-list" id="snz-rows">
+  {{range .Items}}<li class="ui-item" data-ui-id="{{.ID}}">
+    <div class="ui-item-main"><span class="ui-item-title">{{.Title}}</span><div class="ui-item-meta">{{.Meta}}</div></div>
+    <div class="ui-item-end"><button type="button" class="btn-icon" data-ui-snooze="/snoozer/{id}" data-ui-undo="/snoozer/{id}/undo"
+      aria-label="Snooze" title="Snooze">{{icon "clock"}}</button></div></li>{{end}}
+</ul>
+
+<h2 class="eyebrow">In a deck</h2>
+<section class="ui-deck" data-ui-deck aria-label="Things to decide">
+  <div class="ui-deck-stage" data-ui-deck-stage>
+    {{range .Items}}<article class="ui-deck-card" data-ui-deck-card data-ui-id="{{.ID}}">
+      <div class="ui-deck-body"><h2>{{.Title}}</h2><p class="muted">{{.Meta}}</p></div></article>{{end}}
+    <p class="ui-deck-empty" data-ui-deck-empty hidden>Nothing left</p>
+  </div>
+  <div class="ui-deck-actions">
+    <button type="button" class="ui-deck-btn no" data-ui-deck-skip data-ui-swipe="left" data-ui-key="ArrowLeft a">{{icon "skip"}}<span class="ui-deck-label">Keep</span></button>
+    <button type="button" class="ui-deck-btn minor" data-ui-deck-undo data-ui-key="u" disabled>{{icon "undo"}}<span class="ui-deck-label">Undo</span></button>
+    <button type="button" class="ui-deck-btn accent" data-ui-deck-action="/snoozer/{id}" data-ui-undo="/snoozer/{id}/undo"
+      data-ui-snooze data-ui-snooze-swipe="tomorrow" data-ui-swipe="up" data-ui-key="ArrowUp s" data-ui-stamp="Tomorrow">{{icon "clock"}}<span class="ui-deck-label">Snooze</span></button>
+    <button type="button" class="ui-deck-btn yes" data-ui-deck-action="/items/{id}/done" data-ui-undo="/items/{id}/undone"
+      data-ui-swipe="right" data-ui-key="ArrowRight x" data-ui-stamp="Done">{{icon "check"}}<span class="ui-deck-label">Done</span></button>
+  </div>
+</section>
+</div>
+{{end}}
