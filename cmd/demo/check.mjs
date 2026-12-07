@@ -180,6 +180,19 @@ check('keys are told to assistive tech and in the tooltip', await ev(`(()=>{cons
 await nav('http://127.0.0.1:8199/deck');
 check('labelled buttons show their word', await ev(`[...document.querySelectorAll('.ui-deck-actions .ui-deck-label')].map(l=>l.textContent).join(',')`), 'Archivar,Deshacer,Info,Favorita,Me gusta');
 check('390: the five buttons share one row on screen', await ev(`(()=>{const r=[...document.querySelectorAll('.ui-deck-actions .ui-deck-btn')].map(b=>b.getBoundingClientRect());return r.every(x=>Math.abs(x.top-r[0].top)<1&&x.left>=0&&x.right<=innerWidth&&x.height>=44)})()`), true);
+// v0.11: the deck's buttons are the page's buttons: .btn-sm's face, the 8px
+// radius, the one neutral border, no fill; the meaning is the text colour.
+const deckLook = `[...document.querySelectorAll('.ui-deck-actions .ui-deck-btn')].map(b=>{const s=getComputedStyle(b);return [s.borderRadius,s.borderTopColor,s.backgroundColor,s.fontFamily.split(',')[0],s.fontWeight].join(' ')})`;
+const ghost = `(()=>{const b=document.createElement('button');b.className='btn btn-sm btn-ghost';document.body.append(b);const s=getComputedStyle(b);const r=[s.borderRadius,s.borderTopColor,s.backgroundColor,s.fontFamily.split(',')[0],s.fontWeight].join(' ');b.remove();return r})()`;
+const ghostLook = await ev(ghost);
+check('the deck buttons have .btn-sm.btn-ghost\'s radius, border, fill and face', [...new Set(await ev(deckLook))], [ghostLook]);
+check('the meaning is the text colour: no red, ok green, accent violet, minor muted', await ev(`['no','yes','accent','minor'].map(c=>getComputedStyle(document.querySelector('.ui-deck-btn.'+c)).color)`),
+  ['rgb(239, 68, 68)', 'rgb(34, 197, 94)', 'rgb(167, 139, 250)', 'rgb(154, 154, 181)']);
+check('390, five buttons: the words do not fit beside the icons, so they go under them, whole', await ev(`(()=>{const a=document.querySelector('.ui-deck-actions');return [a.classList.contains('ui-deck-tight'), getComputedStyle(a.querySelector('.ui-deck-btn')).flexDirection, [...a.querySelectorAll('.ui-deck-label')].every(l=>l.scrollWidth<=l.clientWidth+1)]})()`), [true, 'column', true]);
+await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(300);
+check('1280: the word sits beside its icon in a 44px button, as on .btn', await ev(`(()=>{const a=document.querySelector('.ui-deck-actions');const b=[...a.querySelectorAll('.ui-deck-btn')];return [a.classList.contains('ui-deck-tight'), b.every(x=>getComputedStyle(x).flexDirection==='row'&&Math.round(x.getBoundingClientRect().height)===44)]})()`), [false, true]);
+await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }); await sleep(300);
+check('back at 390 the row is tight again', await ev(`document.querySelector('.ui-deck-actions').classList.contains('ui-deck-tight')`), true);
 [cw, ch] = await cardSize();
 release = await press(0.5, 0.6, 0, -ch * 0.4, true);
 check('a drag up shows the stamp of the up action', await stamp(), ['Favorita', 1, 'up']);

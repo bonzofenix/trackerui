@@ -13,6 +13,15 @@
   <button class="btn btn-sm btn-ghost" type="button">Archivar</button>
   <button class="btn-del" type="button">Borrar</button>
 </p>
+{{/* v0.11: the deck's buttons (deck, clips, triage) beside the ones above:
+     same radius, border, face and ghost fill; the colour is the meaning. */}}
+<div class="ui-deck-actions" style="justify-content: flex-start">
+  <button class="ui-deck-btn no" type="button">{{icon "x"}}<span class="ui-deck-label">Archivar</span></button>
+  <button class="ui-deck-btn minor" type="button">{{icon "undo"}}<span class="ui-deck-label">Deshacer</span></button>
+  <button class="ui-deck-btn accent" type="button">{{icon "heart"}}<span class="ui-deck-label">Favorita</span></button>
+  <button class="ui-deck-btn yes" type="button">{{icon "check"}}<span class="ui-deck-label">Me gusta</span></button>
+  <button class="ui-deck-btn minor" type="button" aria-label="Saltar">{{icon "skip"}}</button>
+</div>
 <h2>Acciones</h2>
 <div class="ui-item-end">
   <a class="btn-icon" href="/items/1" aria-label="Editar">{{icon "edit"}}</a>

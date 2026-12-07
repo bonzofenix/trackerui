@@ -906,45 +906,50 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
 .ui-deck-empty { position: absolute; inset: 0; display: flex; align-items: center;
   justify-content: center; color: var(--muted); text-align: center; }
 .ui-deck-empty[hidden] { display: none; }
-.ui-deck-actions { display: flex; justify-content: center; gap: var(--s4);
+/* The deck's buttons are the page's buttons (v0.11): a .btn-ghost at .btn's
+ * height (44px, a thumb's target), .btn-sm's body face, the 8px radius and the
+ * one neutral border. Meaning is the button's text colour, as the rest of the
+ * family uses ok and danger: .yes green, .no red, .accent and plain the ghost
+ * violet, .minor muted. ui.js stamps a dragged card in that colour. A hover
+ * tints it, as .btn-icon.ok:hover does; nothing is filled. */
+.ui-deck-actions { display: flex; justify-content: center; gap: var(--s2);
   padding-bottom: env(safe-area-inset-bottom); }
 .ui-deck-btn {
-  display: inline-flex; align-items: center; justify-content: center;
-  width: 60px; height: 60px; padding: 0;
-  background: var(--surface); color: var(--muted);
-  border: 1px solid var(--border); border-radius: 50%; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center; gap: var(--s2);
+  min-width: 56px; min-height: 44px; padding: var(--s1) var(--s4);
+  background: transparent; color: var(--violet-bright);
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+  font-family: var(--font-body); font-size: 0.8rem; font-weight: 600; line-height: 1.2;
+  letter-spacing: 0.02em; text-transform: none; cursor: pointer;
   transition: color 140ms ease, border-color 140ms ease, background 140ms ease, transform 120ms ease;
 }
-.ui-deck-btn .ui-icon { width: 26px; height: 26px; }
-.ui-deck-btn.yes { color: var(--ok); border-color: var(--ok); }
-.ui-deck-btn.no  { color: var(--danger); border-color: var(--danger); }
-.ui-deck-btn.yes:hover { background: var(--ok-soft); }
-.ui-deck-btn.no:hover  { background: var(--danger-soft); }
-.ui-deck-btn.minor { width: 48px; height: 48px; align-self: center; }
-.ui-deck-btn.minor .ui-icon { width: 20px; height: 20px; }
-.ui-deck-btn:disabled { opacity: 0.35; cursor: default; background: var(--surface); }
-
-/* A third action in violet (the ♥, a swipe up). */
-.ui-deck-btn.accent { color: var(--violet-bright); border-color: var(--violet); }
-.ui-deck-btn.accent:hover { background: var(--violet-soft); }
+.ui-deck-btn > svg { width: 20px; height: 20px; flex: none; }
+.ui-deck-btn.yes { color: var(--ok); }
+.ui-deck-btn.no { color: var(--danger); }
+.ui-deck-btn.minor { min-width: 44px; color: var(--muted); }
+.ui-deck-btn:where(:not(:disabled)):hover { background: var(--surface-2); }
+.ui-deck-btn.minor:where(:not(:disabled)):hover { color: var(--text); }
+.ui-deck-btn.yes:where(:not(:disabled)):hover    { background: var(--ok-soft); border-color: var(--ok); }
+.ui-deck-btn.no:where(:not(:disabled)):hover     { background: var(--danger-soft); border-color: var(--danger); }
+.ui-deck-btn.accent:where(:not(:disabled)):hover { background: var(--violet-soft); border-color: var(--violet); }
 .ui-deck-card[data-ui-lean="up"] { border-color: var(--violet); }
-/* The info toggle while its panel is open. */
-.ui-deck-btn[aria-expanded="true"] { color: var(--violet-bright); border-color: var(--violet); }
-.ui-deck-btn:not(:disabled):active { transform: scale(0.94); transition-duration: 80ms; }
+/* The info toggle while its panel is open: pressed, as a pressed .btn-icon. */
+.ui-deck-btn[aria-expanded="true"] { color: var(--violet-bright); background: var(--violet-soft); border-color: var(--violet); }
+.ui-deck-btn:not(:disabled):active { transform: translateY(1px); transition-duration: 80ms; }
+/* Disabled as .btn is: dimmed, flat, not pressable. */
+.ui-deck-btn:disabled { opacity: 0.5; cursor: not-allowed; background: transparent; }
 
-/* Labelled buttons (phototracker's): icon over a short word,
+/* Labelled buttons: the icon, then a short word, as the page's buttons are,
  * <button class="ui-deck-btn yes">{{icon "check"}}<span class="ui-deck-label">Me gusta</span></button>.
- * A rounded square instead of a circle; the word stays muted so the colour
- * says which way. On a phone the row shares its width equally. */
-.ui-deck-btn:has(> .ui-deck-label) { flex-direction: column; gap: 3px; width: auto; height: auto;
-  min-width: 72px; min-height: 64px; padding: var(--s2) var(--s3); border-radius: var(--radius); }
-.ui-deck-btn.minor:has(> .ui-deck-label) { align-self: stretch; }
-.ui-deck-btn.minor:has(> .ui-deck-label) .ui-icon { width: 22px; height: 22px; }
-.ui-deck-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-  font-family: var(--font-body); font-size: 0.75rem; font-weight: 600; line-height: 1.1; color: var(--muted); }
+ * On a phone the row shares its width equally; where a word would not fit
+ * beside its icon (ui.js marks the row .ui-deck-tight) the word goes under the
+ * icon, still in the same button. */
+.ui-deck-btn:has(> .ui-deck-label) { min-width: 96px; padding: var(--s1) var(--s3); }
+.ui-deck-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-deck-tight .ui-deck-btn:has(> .ui-deck-label) { flex-direction: column; gap: 2px; min-height: 56px; padding: var(--s1); }
+.ui-deck-tight .ui-deck-label { max-width: 100%; font-size: 0.75rem; }
 @media (max-width: 640px) {
-  .ui-deck-actions:has(.ui-deck-label) { gap: var(--s2); }
-  .ui-deck-btn:has(> .ui-deck-label) { flex: 1 1 0; min-width: 0; max-width: 88px; padding: var(--s2) var(--s1); }
+  .ui-deck-btn:has(> .ui-deck-label) { flex: 1 1 0; min-width: 0; max-width: 132px; gap: 6px; padding: var(--s1) 6px; }
 }
 
 /* The stamp a drag fades in on the card: the word of the action the release
