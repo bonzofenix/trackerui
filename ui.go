@@ -371,9 +371,6 @@ func ScriptHref() string {
 	return "/static/ui.js?v=" + itoa(buildTime)
 }
 
-// JS returns the raw shared script, for apps that would rather inline it.
-func JS() ([]byte, error) { return staticFS.ReadFile("static/ui.js") }
-
 func itoa(n int64) string {
 	if n == 0 {
 		return "0"

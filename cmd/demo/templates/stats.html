@@ -1,5 +1,5 @@
 {{define "content"}}
-<div class="ui-head"><h1>Barras, cifras, gráficas</h1></div>
+<div class="ui-head"><h1>Barras, cifras, sparkline</h1></div>
 <h2>Barras</h2>
 <div id="bars">
   <p class="muted small">Normal</p>{{bar 40 100 ""}}
@@ -12,12 +12,8 @@
 <h2>Cifras</h2>
 <div class="ui-stats" id="stats">
   <div class="stat"><div class="v">42<small>%</small></div><div class="l">Humedad</div><em>hace 3 h</em></div>
-  <div class="stat"><div class="v">18<small>días</small></div><div class="l">Desde el riego</div><span id="spark">{{(index .Charts 0).SVG}}</span></div>
+  <div class="stat"><div class="v">18<small>días</small></div><div class="l">Desde el riego</div><span id="spark">{{sparkline .Spark}}</span></div>
   <div class="stat"><div class="v">7,4</div><div class="l">pH</div></div>
   <div class="stat"><div class="v">1 234<small>kcal</small></div><div class="l">Hoy</div><em>de 2 100</em></div>
-</div>
-<h2>Gráficas</h2>
-<div class="card" id="charts">
-  {{range $i, $c := .Charts}}{{if gt $i 0}}<div class="chart-demo" data-chart="{{$i}}">{{$c.SVG}}</div>{{end}}{{end}}
 </div>
 {{end}}

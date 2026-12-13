@@ -14,7 +14,6 @@ import (
 	"html/template"
 	"io"
 	"log"
-	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -57,8 +56,7 @@ type page struct {
 	Likes  []like
 	Liked  int
 	Log    []string
-	Cards  []ui.MediaCard
-	Charts []ui.Chart
+	Spark  []float64
 	Text   string    // the chat's server-rendered message with links (v0.10)
 	Cases  []string  // /links: text linked by the server and by ui.js
 	Chat   []chatMsg // /chat/page: a long thread
@@ -132,7 +130,7 @@ var all = func() []item {
 func nav(r *http.Request, cur string) []ui.NavItem {
 	if navMode(r) != "" { // ?navmode=: every item keeps its icon, the layout's NavMode decides what is drawn
 		n := []ui.NavItem{{Label: "Lista", Href: "/", Icon: "list"}, {Label: "Repasar", Href: "/triage", Icon: "select"},
-			{Label: "Fotos", Href: "/deck", Icon: "heart"}, {Label: "Galería", Href: "/gallery", Icon: "grid"},
+			{Label: "Fotos", Href: "/deck", Icon: "heart"},
 			{Label: "Historial", Href: "/kit?h", Icon: "history"}, {Label: "Kit", Href: "/kit", Icon: "library"},
 			{Label: "Acceso", Href: "/tokens", Icon: "key"}}
 		for i := range n {
@@ -141,7 +139,7 @@ func nav(r *http.Request, cur string) []ui.NavItem {
 		return n
 	}
 	n := []ui.NavItem{{Label: "Lista", Href: "/", Icon: "list"}, {Label: "Repasar", Href: "/triage", Icon: "select"},
-		{Label: "Fotos", Href: "/deck", Icon: "heart"}, {Label: "Galería", Href: "/gallery", Icon: "grid"},
+		{Label: "Fotos", Href: "/deck", Icon: "heart"},
 		{Label: "Historial", Href: "/kit?h", Icon: "history"}, {Label: "Kit", Href: "/kit", Icon: "library"}}
 	icons := r.URL.Query().Get("nav") == "icons"
 	if c, err := r.Cookie("nav"); err == nil && r.URL.Query().Get("nav") == "" {
@@ -154,7 +152,7 @@ func nav(r *http.Request, cur string) []ui.NavItem {
 		}
 	}
 	if !icons {
-		n = append(n[:4], n[5])
+		n = append(n[:3], n[4])
 	}
 	return n
 }
@@ -363,10 +361,6 @@ func main() {
 	mux.HandleFunc("GET /_relogin", func(w http.ResponseWriter, req *http.Request) {
 		http.Redirect(w, req, "/kit", http.StatusSeeOther) // to a page without the list, as a sign-in page is
 	})
-	mux.HandleFunc("GET /gallery", func(w http.ResponseWriter, req *http.Request) {
-		items, next, _ := slice(req)
-		show(w, "gallery", page{Layout: layout(req, "Galería", "/gallery", ""), Items: items, Next: next})
-	})
 	// Sign-in: ?new is the first visit (create the owner's passkey), ?google
 	// the Google apps, ?code 3d-models' one-time code on its own routes.
 	mux.HandleFunc("GET /login", func(w http.ResponseWriter, req *http.Request) {
@@ -539,71 +533,8 @@ func main() {
 		defer fmu.Unlock()
 		writeJSON(w, 200, oks)
 	})
-	// The media page: eight cards, a heart on each (the third is refused).
-	hearted := map[int]bool{2: true}
-	mux.HandleFunc("GET /media", func(w http.ResponseWriter, req *http.Request) {
-		fmu.Lock()
-		defer fmu.Unlock()
-		var cards []ui.MediaCard
-		n := 0
-		for i := 1; i <= 8; i++ {
-			c := ui.MediaCard{ID: strconv.Itoa(i), Href: "/items/" + strconv.Itoa(i), Thumb: "/img/" + strconv.Itoa(i),
-				Title: all[i-1].Title, Meta: all[i-1].Meta,
-				Overlays: []ui.Overlay{{Icon: "heart", Label: "Favorito", LabelOn: "Quitar de favoritos", Action: "/media/heart/" + strconv.Itoa(i),
-					Toggle: true, Pressed: hearted[i], Field: "on", Key: "hearted", Tone: "pink", CountSel: "#hearts"}}}
-			if hearted[i] {
-				n++
-			}
-			switch i {
-			case 1:
-				c.Hover = "/img/1"
-				c.Badges = []ui.Badge{{Text: "Nuevo", Tone: "accent"}, {Text: "3:42", End: true}}
-			case 2:
-				c.Title = "Un título de vídeo largo que no cabe en una sola línea y se corta en la segunda con puntos suspensivos"
-				c.Badges = []ui.Badge{{Text: "Listo", Tone: "ok"}}
-			case 4:
-				c.Ratio = "1/1"
-				c.Thumb = ""
-				c.Overlays = append(c.Overlays, ui.Overlay{Icon: "download", Label: "Descargar", Href: "/img/4", Start: true})
-			}
-			cards = append(cards, c)
-		}
-		show(w, "media", page{Layout: layout(req, "Medios", "/media", ""), Cards: cards, Liked: n})
-	})
-	mux.HandleFunc("POST /media/heart/{id}", func(w http.ResponseWriter, req *http.Request) {
-		time.Sleep(300 * time.Millisecond)
-		id, _ := strconv.Atoi(req.PathValue("id"))
-		if id == 3 {
-			writeJSON(w, http.StatusConflict, map[string]any{"errors": []string{"No se pudo guardar el favorito"}})
-			return
-		}
-		fmu.Lock()
-		hearted[id] = req.PostFormValue("on") == "1"
-		on := hearted[id]
-		fmu.Unlock()
-		writeJSON(w, 200, map[string]any{"hearted": on})
-	})
-	mux.HandleFunc("POST /media/_reset", func(w http.ResponseWriter, req *http.Request) {
-		fmu.Lock()
-		hearted = map[int]bool{2: true}
-		fmu.Unlock()
-		w.WriteHeader(http.StatusNoContent)
-	})
 	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, req *http.Request) {
-		nan := math.NaN()
-		thr := 30.0
-		lo, hi := 0.0, 100.0
-		charts := []ui.Chart{
-			{Series: []ui.Series{{Values: []float64{12, 14, 13, 18, 17, 22, 21, 26}}}, Bare: true},
-			{Series: []ui.Series{{Name: "Humedad", Values: []float64{62, 58, 51, 44, nan, 71, 68, 60, 52, 41, 33, 27}},
-				{Name: "Luz", Values: []float64{40, 44, 38, 50, 52, 49, 41, 45, 47, 50, 36, 39}}},
-				Labels: []string{"1 dic", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12 dic"}, Unit: "%", Min: &lo, Max: &hi, Threshold: &thr, Label: "Humedad y luz, diciembre"},
-			{Series: []ui.Series{{Name: "Peso", Values: []float64{74.2, 74.0, 73.8, 74.1, 73.6, 73.4, 73.5}}}, Kind: "area",
-				Labels: []string{"L", "M", "X", "J", "V", "S", "D"}, Unit: " kg"},
-			{Series: []ui.Series{{Name: "Kcal", Values: []float64{1800, 2100, 1650, 2300, 1900}}, {Name: "Objetivo", Values: []float64{2000, 2000, 2000, 2000, 2000}, Tone: 3}}, Kind: "bars",
-				Labels: []string{"L", "M", "X", "J", "V"}},
-		}
-		show(w, "stats", page{Layout: layout(req, "Cifras", "/stats", ""), Charts: charts})
+		show(w, "stats", page{Layout: layout(req, "Cifras", "/stats", ""), Spark: []float64{12, 14, 13, 18, 17, 22, 21, 26}})
 	})
 	mux.HandleFunc("GET /expand", func(w http.ResponseWriter, req *http.Request) {
 		show(w, "expand", page{Layout: layout(req, "Filas", "/expand", ""), Items: all[:8]})

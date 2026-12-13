@@ -190,14 +190,14 @@ func TestPasskeyScriptIsServedAndNamespaced(t *testing.T) {
 			t.Errorf("ui-passkey.js lacks %q", want)
 		}
 	}
-	main, _ := ui.JS()
+	main, _ := uiJS()
 	if !strings.Contains(string(main), "'ui-passkey.js'") {
 		t.Error("ui.js does not load the passkey script")
 	}
 }
 
 func TestConfirmAndCopyAreBuiltIn(t *testing.T) {
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	for _, want := range []string{"data-ui-confirm", "{count}", "data-ui-copy", "data-ui-copy-text", "execCommand('copy')"} {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("ui.js lacks %q", want)
@@ -271,7 +271,7 @@ func TestLayoutLanguage(t *testing.T) {
 }
 
 func TestDeckActionsSendJSONAndAskOn409(t *testing.T) {
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	for _, want := range []string{"data-ui-body", "'Content-Type': json ? 'application/json'", "r.status === 409", "again.confirm = true", "err.cancelled"} {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("ui.js lacks %q", want)

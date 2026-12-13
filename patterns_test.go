@@ -40,7 +40,7 @@ func TestStaticHandlerServesTheScript(t *testing.T) {
 	if res.StatusCode != 200 {
 		t.Fatalf("GET /static/ui.js = %d", res.StatusCode)
 	}
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	if !strings.Contains(string(js), "window.trackerui") {
 		t.Error("JS() does not return the shared script")
 	}
@@ -104,8 +104,7 @@ func TestStylesheetShipsThePatterns(t *testing.T) {
 	for _, want := range []string{
 		".btn-icon {", ".topbar-back", ".ui-menu-items", // actions
 		".ui-list {", ".ui-item {", ".ui-item-end", ".ui-head {", ".ui-filters {", // CRUD list
-		".ui-form {", ".ui-field {", ".ui-form-actions", ".ui-form-error", "input.ui-inline-edit", // CRUD form
-		".ui-more {", ".ui-gallery {", // lists that grow
+		".ui-form {", ".ui-field {", ".ui-form-actions", ".ui-form-error", "input.ui-inline-edit", ".ui-more {", // CRUD form, lists that grow
 		".ui-deck-card {", ".ui-deck-card[hidden]", `.ui-deck-card[data-ui-lean="right"]`, ".ui-deck-btn {", // triage
 		".ui-sheet {", ".ui-sheet::backdrop", ".ui-toast {", // overlays
 	} {
@@ -139,7 +138,7 @@ func TestPatternNamesAreNamespaced(t *testing.T) {
 			t.Errorf("pattern class .%s is not namespaced", n)
 		}
 	}
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	for _, m := range regexp.MustCompile(`data-([a-z-]+)`).FindAllStringSubmatch(string(js), -1) {
 		if !strings.HasPrefix(m[1], "ui-") {
 			t.Errorf("ui.js uses data-%s; hooks must be data-ui-*", m[1])
@@ -218,7 +217,7 @@ func TestButtonsHavePhototrackersLook(t *testing.T) {
 func TestLoadMoreTellsThePage(t *testing.T) {
 	// tangotracker wires thumbnail hover on tiles that load-more appends, so
 	// the page has to hear about them, with the new nodes, like ui:sorted.
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	for _, want := range []string{"new CustomEvent('ui:loaded'", "detail: {nodes: added"} {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("ui.js lacks %q", want)
@@ -261,7 +260,7 @@ func TestTagsKeepTheirSizeOnTouch(t *testing.T) {
 }
 
 func TestBusySubmit(t *testing.T) {
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	if !strings.Contains(string(js), "button[data-ui-busy]") {
 		t.Error("ui.js lacks the data-ui-busy double-submit guard")
 	}
@@ -271,7 +270,7 @@ func TestSortTellsThePageAndRebinds(t *testing.T) {
 	// A page that swaps its list in after a change (booktracker's ⇧) must be
 	// able to make the new list sortable, and to refresh what depends on the
 	// order once a drag is saved.
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	for _, want := range []string{"new CustomEvent('ui:sorted'", "api.sort = Sort", "list.uiSort = true"} {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("ui.js lacks %q", want)
@@ -338,7 +337,7 @@ func TestSearchBoxFollowsWithBase(t *testing.T) {
 func TestDeckV05IsAdditive(t *testing.T) {
 	// Apps on v0.4 bump without touching their deck markup: the new hooks are
 	// all optional, and the v0.4 ones are still the ones read.
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	for _, want := range []string{
 		"[data-ui-deck-stage]", "[data-ui-deck-card]", "data-ui-deck-action", "data-ui-undo", "data-ui-dir",
 		"[data-ui-deck-undo]", "data-ui-deck-skip", "a[data-ui-deck-more]", "data-ui-key", // v0.4
@@ -360,7 +359,7 @@ func TestDeckV05IsAdditive(t *testing.T) {
 
 func TestDeckMotionIsShortAndOptional(t *testing.T) {
 	// Every deck transition is at most 250ms, and reduced motion turns them off.
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	for _, m := range regexp.MustCompile(`\.(\d+)s ease`).FindAllStringSubmatch(string(js), -1) {
 		if ms, _ := strconv.Atoi(m[1] + strings.Repeat("0", 3-len(m[1]))); ms > 250 {
 			t.Errorf("ui.js animates for %sms", m[1])
@@ -377,7 +376,7 @@ func TestDeckMotionIsShortAndOptional(t *testing.T) {
 func TestLoadMoreSaysWhenItFails(t *testing.T) {
 	// Regression (tangotracker): a failed page (network, an expired session's
 	// 401 or sign-in redirect) stopped the list with nothing on screen.
-	js, _ := ui.JS()
+	js, _ := uiJS()
 	for _, want := range []string{"new CustomEvent('ui:loaderror'", "reintentar", "link.setAttribute('data-ui-error', '')", "doc.uiRedirected ? 401"} {
 		if !strings.Contains(string(js), want) {
 			t.Errorf("ui.js lacks %q", want)
