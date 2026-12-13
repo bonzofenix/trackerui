@@ -399,18 +399,18 @@ const fits = (sels) => ev(`(()=>{const nav=document.querySelector('.topbar nav')
 await nav('http://127.0.0.1:8199/?nav=icons');
 check('icon nav: each item is its icon, named by its label', await ev(`[...document.querySelectorAll('.topbar nav a')].map(a=>[a.getAttribute('aria-label'), a.title, !!a.querySelector('svg.ui-icon'), a.textContent.trim()].join('|')).slice(0,2)`), ['Lista|Lista|true|', 'Repasar|Repasar|true|']);
 check('icon nav: the current page is marked', await ev(`document.querySelector('.topbar nav a[aria-current=page]').getAttribute('aria-label')`), 'Lista');
-check('390 icon nav: initials, six icons, search and menu all on screen, nothing scrolls', await fits(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 9, true, true]);
+check('390 icon nav: initials, five icons, search and menu all on screen, nothing scrolls', await fits(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 8, true, true]);
 check('390 icon nav: the wordmark stays the link\'s name', await ev(`[document.querySelector('.brand').textContent.replace(/\s+/g,''), getComputedStyle(document.querySelector('.ui-brand-full')).position]`), ['DEMOTRACKERDT', 'absolute']);
 check('390 icon nav: icons are 34px wide, 44px tall; the initials a 44px-tall link', await ev(`(()=>{const r=document.querySelector('.topbar nav a').getBoundingClientRect(),b=document.querySelector('.brand').getBoundingClientRect();return [Math.round(r.width), Math.round(r.height), Math.round(b.height)]})()`), [34, 44, 44]);
 await nav('http://127.0.0.1:8199/items/3');
 check('390 icon nav on a detail page: the back arrow takes the wordmark\'s place', await ev(`getComputedStyle(document.querySelector('.brand')).display`), 'none');
-check('390 icon nav: back, six icons, search and menu fit', await fits(['.topbar-back', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 9, true, true]);
+check('390 icon nav: back, five icons, search and menu fit', await fits(['.topbar-back', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 8, true, true]);
 check('a touch screen: the back arrow and ☰ are 44px', await ev(`['.topbar-back','.ui-account summary'].map(s=>Math.round(document.querySelector(s).getBoundingClientRect().width))`), [44, 44]);
 await send('Emulation.setEmulatedMedia', { features: [] });
 await send('Emulation.setTouchEmulationEnabled', { enabled: false });
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 await nav('http://127.0.0.1:8199/kit');
-check('1280 icon nav: the full wordmark and the icons', await ev(`[getComputedStyle(document.querySelector('.ui-brand-short')).display, getComputedStyle(document.querySelector('.ui-brand-full')).position, document.querySelectorAll('.topbar nav a.ui-nav-icon').length]`), ['none', 'static', 6]);
+check('1280 icon nav: the full wordmark and the icons', await ev(`[getComputedStyle(document.querySelector('.ui-brand-short')).display, getComputedStyle(document.querySelector('.ui-brand-full')).position, document.querySelectorAll('.topbar nav a.ui-nav-icon').length]`), ['none', 'static', 5]);
 await nav('http://127.0.0.1:8199/?nav=text');
 check('text nav is the default (no icons, no initials)', await ev(`[!!document.querySelector('.ui-nav-icons, .ui-brand-short, .topbar nav svg'), document.querySelector('.topbar nav a').textContent]`), [false, 'Lista']);
 
@@ -445,13 +445,13 @@ await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-m
 await phone();
 await nav('http://127.0.0.1:8199/kit?navmode=wrap');
 check('390 wrap: brand initials ("DT"), nav on a second row, every tab on screen, no sideways scroll', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),n=document.querySelector('.topbar nav').getBoundingClientRect();return [getComputedStyle(document.querySelector('.ui-brand-short')).display !== 'none', n.top>=b.bottom-1, getComputedStyle(document.querySelector('.topbar nav')).overflowX]})()`), [true, true, 'visible']);
-check('390 wrap: all seven tabs visible and inside the bar', await inView(['.topbar nav a']), [7, true]);
+check('390 wrap: all six tabs visible and inside the bar', await inView(['.topbar nav a']), [6, true]);
 check('390 wrap: menu and search stay on the first row', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),m=document.querySelector('.ui-account summary').getBoundingClientRect();return Math.abs(m.top+m.height/2-(b.top+b.height/2))<30})()`), true);
 check('390 wrap: page does not scroll sideways', await noScroll(), true);
 check('390 wrap: the tabs are text with the current one marked', await ev(`[document.querySelector('.topbar nav svg'), document.querySelector('.topbar nav a[aria-current=page]').textContent.trim()]`), [null, 'Kit']);
 await nav('http://127.0.0.1:8199/kit?navmode=icons');
 check('390 icons: the label is hidden but is the link\'s name; icons only', await ev(`(()=>{const a=document.querySelector('.topbar nav a');return [a.getBoundingClientRect().width<=44, getComputedStyle(a.querySelector('.ui-nav-label')).position, a.textContent.trim(), !!a.querySelector('svg')]})()`), [true, 'absolute', 'Lista', true]);
-check('390 icons: seven icons, initials, search and menu on screen', await inView(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [10, true]);
+check('390 icons: six icons, initials, search and menu on screen', await inView(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [9, true]);
 check('390 icons: page does not scroll sideways', await noScroll(), true);
 await nav('http://127.0.0.1:8199/kit?navmode=scroll&short=1');
 check('390 scroll: the short brand shows, the nav scrolls inside its own box', await ev(`(()=>{const n=document.querySelector('.topbar nav');return [getComputedStyle(document.querySelector('.ui-brand-short')).display !== 'none', getComputedStyle(n).overflowX, document.documentElement.scrollWidth<=innerWidth]})()`), [true, 'auto', true]);

@@ -622,7 +622,7 @@ draw the buttons over the image):
   token (so it follows the palette and needs no script or library).
   `ui.Sparkline(vals)` (`{{sparkline vals}}`) is a bare 120x32 line with a dot on
   the last value; `math.NaN()` is a gap. No finite value is the empty string.
-  The full `ui.Chart` (axes, areas, bars) was removed in v0.14: no app used it.
+  The full `ui.Chart` (axes, areas, bars) was removed after v0.13: no app used it.
 
 ### Collapsible section (v0.7)
 

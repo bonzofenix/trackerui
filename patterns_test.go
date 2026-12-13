@@ -42,7 +42,7 @@ func TestStaticHandlerServesTheScript(t *testing.T) {
 	}
 	js, _ := uiJS()
 	if !strings.Contains(string(js), "window.trackerui") {
-		t.Error("JS() does not return the shared script")
+		t.Error("the shared script is empty")
 	}
 }
 

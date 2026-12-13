@@ -349,3 +349,28 @@ func TestScriptSaysItsOwnWordsInEnglishByDefault(t *testing.T) {
 
 // uiJS is the shared script, read from the file the package embeds.
 func uiJS() ([]byte, error) { return os.ReadFile("static/ui.js") }
+
+// TestSparklineOutputIsPinned holds the exact markup of the sparkline for the
+// shapes that matter (a line, a flat line, a gap, a lone point, NaN and Inf).
+// The strings are what the former Chart{Bare: true}.SVG() drew, so a change
+// here is a change every app that draws a sparkline would see.
+func TestSparklineOutputIsPinned(t *testing.T) {
+	nan, inf := math.NaN(), math.Inf(1)
+	for _, c := range []struct {
+		vals []float64
+		want string
+	}{
+		{[]float64{1, 2, 3}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><polyline class=\"ui-chart-line\" points=\"3.0,29.0 60.0,16.0 117.0,3.0\"/><circle class=\"ui-chart-dot\" cx=\"117.0\" cy=\"3.0\" r=\"2.2\"/></g></svg>"},
+		{[]float64{5, 5, 5}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><polyline class=\"ui-chart-line\" points=\"3.0,29.0 60.0,29.0 117.0,29.0\"/><circle class=\"ui-chart-dot\" cx=\"117.0\" cy=\"29.0\" r=\"2.2\"/></g></svg>"},
+		{[]float64{1, nan, 3, 4}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><circle class=\"ui-chart-dot\" cx=\"3.0\" cy=\"29.0\" r=\"2\"/><polyline class=\"ui-chart-line\" points=\"79.0,11.7 117.0,3.0\"/><circle class=\"ui-chart-dot\" cx=\"117.0\" cy=\"3.0\" r=\"2.2\"/></g></svg>"},
+		{[]float64{7}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><circle class=\"ui-chart-dot\" cx=\"60.0\" cy=\"29.0\" r=\"2\"/><circle class=\"ui-chart-dot\" cx=\"60.0\" cy=\"29.0\" r=\"2.2\"/></g></svg>"},
+		{[]float64{nan, 2, inf, 3, 9}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><circle class=\"ui-chart-dot\" cx=\"31.5\" cy=\"29.0\" r=\"2\"/><polyline class=\"ui-chart-line\" points=\"88.5,25.3 117.0,3.0\"/><circle class=\"ui-chart-dot\" cx=\"117.0\" cy=\"3.0\" r=\"2.2\"/></g></svg>"},
+	} {
+		if got := string(ui.Sparkline(c.vals)); got != c.want {
+			t.Errorf("Sparkline(%v)\n got %s\nwant %s", c.vals, got, c.want)
+		}
+	}
+	if got := ui.Sparkline([]float64{nan, inf, -inf}); got != "" {
+		t.Errorf("no finite value is nothing, got %s", got)
+	}
+}

@@ -15,9 +15,9 @@ type Overlay struct {
 	Field    string            // a Toggle's field name: the form sends "1" to turn it on and "0" to turn it off
 	Key      string            // the answer's JSON key that settles the toggle (default "pressed")
 	Fields   map[string]string // more hidden fields, sent as they are
-	Start    bool
-	Tone     string // "pink" draws a pressed toggle in pink (hearts)
-	CountSel string // a CSS selector whose number moves with the toggle
+	Start    bool              // the app puts it in the `.ui-overlay-start` group (top left); ui-overlay-btns draws a list as given
+	Tone     string            // "pink" draws a pressed toggle in pink (hearts)
+	CountSel string            // a CSS selector whose number moves with the toggle
 }
 
 // Value is what a Toggle's form sends to flip it: the opposite of now.
