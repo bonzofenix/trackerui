@@ -1,7 +1,6 @@
 package ui_test
 
 import (
-	"fmt"
 	"math"
 	"os"
 	"regexp"
@@ -124,64 +123,41 @@ func TestFetchForms(t *testing.T) {
 }
 
 type cardPage struct {
-	Layout ui.Layout
-	Cards  []ui.MediaCard
-	Vals   []float64
+	Layout   ui.Layout
+	Overlays []ui.Overlay
+	Vals     []float64
 }
 
-func renderCards(t *testing.T, cards ...ui.MediaCard) string {
-	t.Helper()
+func TestOverlayButtons(t *testing.T) {
 	fsys := fstest.MapFS{"templates/m.html": &fstest.MapFile{Data: []byte(
-		`{{define "content"}}<div class="grid">{{range .Cards}}{{template "ui-media-card" .}}{{end}}</div>{{end}}`)}}
+		`{{define "content"}}<div class="ui-overlay">{{template "ui-overlay-btns" .Overlays}}</div>{{end}}`)}}
 	r, err := ui.NewRenderer(fsys, "templates", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
 	var sb strings.Builder
-	if err := r.Render(&sb, "m", cardPage{Cards: cards}); err != nil {
+	err = r.Render(&sb, "m", cardPage{Overlays: []ui.Overlay{
+		{Icon: "heart", Label: "Favorito", LabelOn: "Quitar", Action: "/v/7/heart", Toggle: true, Pressed: true,
+			Field: "on", Key: "hearted", Tone: "pink", CountSel: "#n", Fields: map[string]string{"back": "list"}},
+		{Icon: "download", Label: "Bajar", Href: "/v/7.mp4", Start: true}}})
+	if err != nil {
 		t.Fatal(err)
 	}
-	return sb.String()
-}
-
-func TestMediaCard(t *testing.T) {
-	out := renderCards(t, ui.MediaCard{ID: "7", Href: "/v/7", Title: "Vals <b>", Meta: "3:42", Thumb: "/t/7.jpg", Hover: "/s/7.jpg",
-		Badges: []ui.Badge{{Text: "Nuevo", Tone: "accent"}, {Text: "3:42", End: true}},
-		Overlays: []ui.Overlay{{Icon: "heart", Label: "Favorito", LabelOn: "Quitar", Action: "/v/7/heart", Toggle: true, Pressed: true,
-			Field: "on", Key: "hearted", Tone: "pink", CountSel: "#n", Fields: map[string]string{"back": "list"}}, {Icon: "download", Label: "Bajar", Href: "/v/7.mp4", Start: true}}})
+	out := sb.String()
 	for _, want := range []string{
-		`<article class="tile ui-card-media" data-ui-id="7" data-ui-hover="/s/7.jpg">`,
-		`<div class="ui-thumb" style="--ratio:16/9">`,
-		`<img src="/t/7.jpg" alt="" loading="lazy" decoding="async">`,
-		`<span class="ui-badges"><span class="badge accent">Nuevo</span></span>`,
-		`<span class="ui-badges ui-badges-end"><span class="badge">3:42</span></span>`,
 		`<form method="post" action="/v/7/heart" data-ui-fetch data-ui-pressed-key="hearted" data-ui-count="#n">`,
 		`<input type="hidden" name="on" value="0" data-ui-toggle-input="1,0">`,
 		`<input type="hidden" name="back" value="list">`,
 		`aria-pressed="true" data-ui-label-on="Quitar" data-ui-label-off="Favorito" aria-label="Quitar"`,
 		`class="ui-overlay-btn ui-pink"`,
-		`<div class="ui-overlay ui-overlay-start"><a class="ui-overlay-btn" href="/v/7.mp4" aria-label="Bajar"`,
-		`<a class="ui-card-title ui-clamp-2" href="/v/7">Vals &lt;b&gt;</a>`,
-		`<p class="ui-card-meta">3:42</p>`,
+		`<a class="ui-overlay-btn" href="/v/7.mp4" aria-label="Bajar"`,
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("media card lacks %s\n%s", want, out)
+			t.Errorf("overlay buttons lack %s\n%s", want, out)
 		}
 	}
-	// the overlay buttons are never inside the card's links
-	if regexp.MustCompile(`(?s)<a [^>]*>[^<]*<(?:form|button)`).MatchString(strings.ReplaceAll(out, `<a class="ui-overlay-btn"`, `<i `)) {
-		t.Error("a button or form sits inside a link")
-	}
-	bad := renderCards(t, ui.MediaCard{Href: "/", Title: "x", Ratio: `1/1);background:url(//evil)`})
-	if !strings.Contains(bad, `style="--ratio:16/9"`) || strings.Contains(bad, "evil") {
-		t.Errorf("an unsafe Ratio must fall back: %s", bad)
-	}
-	sq := renderCards(t, ui.MediaCard{Href: "/", Title: "x", Ratio: "1/1"})
-	if !strings.Contains(sq, `style="--ratio:1/1"`) || strings.Contains(sq, "<img") || strings.Contains(sq, "ui-overlay") {
-		t.Errorf("a square card without an image or buttons: %s", sq)
-	}
 	c := css(t)
-	for _, want := range []string{`.ui-card-media .ui-thumb { position: relative; aspect-ratio: var(--ratio, 16/9)`, `.ui-clamp-2`, `-webkit-line-clamp: 2`,
+	for _, want := range []string{`.ui-clamp-2`, `-webkit-line-clamp: 2`,
 		`.ui-overlay-btn[aria-pressed="true"] > svg { fill: currentColor; }`, `.ui-badges-end`} {
 		if !strings.Contains(c, want) {
 			t.Errorf("ui.css lacks %s", want)
@@ -231,7 +207,7 @@ func renderCards2(t *testing.T, body string) string {
 	return sb.String()
 }
 
-func TestSparklineAndChart(t *testing.T) {
+func TestSparkline(t *testing.T) {
 	s := string(ui.Sparkline([]float64{1, 2, 3}))
 	for _, want := range []string{`<svg class="ui-chart ui-spark" viewBox="0 0 120 32" aria-hidden="true"`, `<g class="ui-c1">`,
 		`<polyline class="ui-chart-line" points="3.0,29.0 60.0,16.0 117.0,3.0"/>`, `<circle class="ui-chart-dot" cx="117.0" cy="3.0"`} {
@@ -249,35 +225,12 @@ func TestSparklineAndChart(t *testing.T) {
 	if strings.Contains(flat, "NaN") || strings.Contains(flat, "Inf") || !strings.Contains(flat, "polyline") {
 		t.Errorf("a flat series: %s", flat)
 	}
-	thr, lo, hi := 30.0, 0.0, 100.0
-	c := string(ui.Chart{Series: []ui.Series{{Name: "A <i>", Values: []float64{10, math.NaN(), 40, 50}}, {Values: []float64{20, 25, 30, 35}, Tone: 4}},
-		Labels: []string{"a", "b", "c", "d"}, Unit: "%", Min: &lo, Max: &hi, Threshold: &thr}.SVG())
-	for _, want := range []string{`viewBox="0 0 320 120"`, `role="img" aria-label="A &lt;i&gt;"`, `<g class="ui-c1">`, `<g class="ui-c4">`,
-		`<circle class="ui-chart-dot"`, // the lone point before the gap
-		`class="ui-chart-threshold"`, `>0%</text>`, `>100%</text>`, `>a</text>`, `>d</text>`} {
-		if !strings.Contains(c, want) {
-			t.Errorf("chart lacks %s\n%s", want, c)
-		}
+	// the colour is the token, not a literal
+	if !strings.Contains(css(t), ".ui-chart .ui-c1 { --c: var(--chart-1); }") {
+		t.Error("the sparkline colour is not a --chart token")
 	}
-	if strings.Contains(c, "<i>") {
-		t.Error("series names are escaped")
-	}
-	bars := string(ui.Chart{Series: []ui.Series{{Values: []float64{3, 4}}}, Kind: "bars"}.SVG())
-	if strings.Count(bars, "<rect") != 2 || strings.Contains(bars, "polyline") {
-		t.Errorf("bars: %s", bars)
-	}
-	if a := string(ui.Chart{Series: []ui.Series{{Values: []float64{3, 4, 2}}}, Kind: "area"}.SVG()); !strings.Contains(a, "<polygon") {
-		t.Error("an area has a polygon")
-	}
-	// the colours are the tokens, not literals
-	css := css(t)
-	for i := 1; i <= 6; i++ {
-		if !strings.Contains(css, fmt.Sprintf(".ui-chart .ui-c%d { --c: var(--chart-%d); }", i, i)) {
-			t.Errorf("series colour %d is not a --chart token", i)
-		}
-	}
-	if strings.Contains(s+c+bars, "#") {
-		t.Error("a chart carries no literal colour")
+	if strings.Contains(s, "#") {
+		t.Error("a sparkline carries no literal colour")
 	}
 	if out := renderCards2(t, `{{sparkline .Vals}}`); out == "" {
 		t.Error("sparkline is a template func")
@@ -391,5 +344,33 @@ func TestScriptSaysItsOwnWordsInEnglishByDefault(t *testing.T) {
 		if regexp.MustCompile(`'[^']*(Deshacer|Cerrar|No se pudo|Probá|¿|Copiado)[^']*'`).MatchString(line) {
 			t.Errorf("a Spanish default in ui.js: %s", strings.TrimSpace(line))
 		}
+	}
+}
+
+// uiJS is the shared script, read from the file the package embeds.
+func uiJS() ([]byte, error) { return os.ReadFile("static/ui.js") }
+
+// TestSparklineOutputIsPinned holds the exact markup of the sparkline for the
+// shapes that matter (a line, a flat line, a gap, a lone point, NaN and Inf).
+// The strings are what the former Chart{Bare: true}.SVG() drew, so a change
+// here is a change every app that draws a sparkline would see.
+func TestSparklineOutputIsPinned(t *testing.T) {
+	nan, inf := math.NaN(), math.Inf(1)
+	for _, c := range []struct {
+		vals []float64
+		want string
+	}{
+		{[]float64{1, 2, 3}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><polyline class=\"ui-chart-line\" points=\"3.0,29.0 60.0,16.0 117.0,3.0\"/><circle class=\"ui-chart-dot\" cx=\"117.0\" cy=\"3.0\" r=\"2.2\"/></g></svg>"},
+		{[]float64{5, 5, 5}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><polyline class=\"ui-chart-line\" points=\"3.0,29.0 60.0,29.0 117.0,29.0\"/><circle class=\"ui-chart-dot\" cx=\"117.0\" cy=\"29.0\" r=\"2.2\"/></g></svg>"},
+		{[]float64{1, nan, 3, 4}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><circle class=\"ui-chart-dot\" cx=\"3.0\" cy=\"29.0\" r=\"2\"/><polyline class=\"ui-chart-line\" points=\"79.0,11.7 117.0,3.0\"/><circle class=\"ui-chart-dot\" cx=\"117.0\" cy=\"3.0\" r=\"2.2\"/></g></svg>"},
+		{[]float64{7}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><circle class=\"ui-chart-dot\" cx=\"60.0\" cy=\"29.0\" r=\"2\"/><circle class=\"ui-chart-dot\" cx=\"60.0\" cy=\"29.0\" r=\"2.2\"/></g></svg>"},
+		{[]float64{nan, 2, inf, 3, 9}, "<svg class=\"ui-chart ui-spark\" viewBox=\"0 0 120 32\" aria-hidden=\"true\" focusable=\"false\"><g class=\"ui-c1\"><circle class=\"ui-chart-dot\" cx=\"31.5\" cy=\"29.0\" r=\"2\"/><polyline class=\"ui-chart-line\" points=\"88.5,25.3 117.0,3.0\"/><circle class=\"ui-chart-dot\" cx=\"117.0\" cy=\"3.0\" r=\"2.2\"/></g></svg>"},
+	} {
+		if got := string(ui.Sparkline(c.vals)); got != c.want {
+			t.Errorf("Sparkline(%v)\n got %s\nwant %s", c.vals, got, c.want)
+		}
+	}
+	if got := ui.Sparkline([]float64{nan, inf, -inf}); got != "" {
+		t.Errorf("no finite value is nothing, got %s", got)
 	}
 }

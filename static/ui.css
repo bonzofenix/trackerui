@@ -857,13 +857,6 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
 .ui-more[data-ui-error] .ui-more-retry { color: var(--violet-bright); margin-left: 0.25em; }
 .ui-more[data-ui-error]:hover .ui-more-retry { text-decoration: underline; }
 
-/* Media grid: square thumbnails edge to edge, for photos and videos. */
-.ui-gallery { display: grid; gap: 2px;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); }
-.ui-gallery > * { position: relative; aspect-ratio: 1; overflow: hidden; background: var(--surface); }
-.ui-gallery img, .ui-gallery video { width: 100%; height: 100%; object-fit: cover; display: block; }
-@media (min-width: 900px) { .ui-gallery { grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); } }
-
 /* ---- Deck (triage) ---------------------------------------------------- */
 
 /* One card at a time: decide, next. Swipe right/left maps to the action
@@ -1092,22 +1085,14 @@ a.ui-card-title:hover { color: var(--violet-bright); }
 .stat .v small { margin-left: 2px; font-size: 0.6em; font-weight: 600; color: var(--muted); }
 .stat em { display: block; margin-top: 2px; font-style: normal; font-size: 0.75rem; color: var(--muted); }
 
-/* Server-drawn SVG charts (ui.Chart, ui.Sparkline): the colours are the --chart-* tokens, and the
- * strokes keep their width as the svg scales to its box. 520px at most: the axis text scales with
- * the drawing, so a chart stretched across a desktop would shout. */
+/* Server-drawn SVG sparkline (ui.Sparkline): the colours are the --chart-* tokens, and the
+ * strokes keep their width as the svg scales to its box. 520px at most. */
 .ui-chart { display: block; width: 100%; max-width: 520px; height: auto; overflow: visible; }
-.ui-chart:not(.ui-spark) { margin: var(--s3) 0; }
 .ui-spark { display: inline-block; width: 120px; max-width: 100%; vertical-align: middle; }
-.ui-chart .ui-c1 { --c: var(--chart-1); } .ui-chart .ui-c2 { --c: var(--chart-2); }
-.ui-chart .ui-c3 { --c: var(--chart-3); } .ui-chart .ui-c4 { --c: var(--chart-4); }
-.ui-chart .ui-c5 { --c: var(--chart-5); } .ui-chart .ui-c6 { --c: var(--chart-6); }
+.ui-chart .ui-c1 { --c: var(--chart-1); }
 .ui-chart-line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round;
   vector-effect: non-scaling-stroke; }
-.ui-chart-area { fill: var(--c); fill-opacity: 0.14; stroke: none; }
-.ui-chart-dot, .ui-chart-bar { fill: var(--c); }
-.ui-chart-grid { stroke: var(--chart-grid); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.ui-chart-threshold { stroke: var(--chart-threshold); stroke-width: 1; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
-.ui-chart-axis { fill: var(--muted); font: 10px var(--font-body, sans-serif); }
+.ui-chart-dot { fill: var(--c); }
 
 /* ---- Sheet ------------------------------------------------------------ */
 

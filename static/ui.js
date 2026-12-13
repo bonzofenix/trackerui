@@ -1794,7 +1794,7 @@
   document.querySelectorAll('[data-ui-expand]').forEach(Expand);
 
   // ---- hover on a card's thumbnail ---------------------------------------------
-  // [data-ui-hover] on a card (ui-media-card, or your own): the pointer resting on its
+  // [data-ui-hover] on a card (a `.ui-card-media` tile): the pointer resting on its
   // .ui-thumb for a moment (a mouse only; a touch screen has no hover) fires ui:previewstart
   // on the thumb; leaving the thumb, ui:previewend. trackerui draws nothing: the app scrubs
   // a sprite or plays a muted clip there. detail = {card, thumb, hover: the attribute's value}.

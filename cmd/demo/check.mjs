@@ -399,18 +399,18 @@ const fits = (sels) => ev(`(()=>{const nav=document.querySelector('.topbar nav')
 await nav('http://127.0.0.1:8199/?nav=icons');
 check('icon nav: each item is its icon, named by its label', await ev(`[...document.querySelectorAll('.topbar nav a')].map(a=>[a.getAttribute('aria-label'), a.title, !!a.querySelector('svg.ui-icon'), a.textContent.trim()].join('|')).slice(0,2)`), ['Lista|Lista|true|', 'Repasar|Repasar|true|']);
 check('icon nav: the current page is marked', await ev(`document.querySelector('.topbar nav a[aria-current=page]').getAttribute('aria-label')`), 'Lista');
-check('390 icon nav: initials, six icons, search and menu all on screen, nothing scrolls', await fits(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 9, true, true]);
+check('390 icon nav: initials, five icons, search and menu all on screen, nothing scrolls', await fits(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 8, true, true]);
 check('390 icon nav: the wordmark stays the link\'s name', await ev(`[document.querySelector('.brand').textContent.replace(/\s+/g,''), getComputedStyle(document.querySelector('.ui-brand-full')).position]`), ['DEMOTRACKERDT', 'absolute']);
 check('390 icon nav: icons are 34px wide, 44px tall; the initials a 44px-tall link', await ev(`(()=>{const r=document.querySelector('.topbar nav a').getBoundingClientRect(),b=document.querySelector('.brand').getBoundingClientRect();return [Math.round(r.width), Math.round(r.height), Math.round(b.height)]})()`), [34, 44, 44]);
 await nav('http://127.0.0.1:8199/items/3');
 check('390 icon nav on a detail page: the back arrow takes the wordmark\'s place', await ev(`getComputedStyle(document.querySelector('.brand')).display`), 'none');
-check('390 icon nav: back, six icons, search and menu fit', await fits(['.topbar-back', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 9, true, true]);
+check('390 icon nav: back, five icons, search and menu fit', await fits(['.topbar-back', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [true, 8, true, true]);
 check('a touch screen: the back arrow and ☰ are 44px', await ev(`['.topbar-back','.ui-account summary'].map(s=>Math.round(document.querySelector(s).getBoundingClientRect().width))`), [44, 44]);
 await send('Emulation.setEmulatedMedia', { features: [] });
 await send('Emulation.setTouchEmulationEnabled', { enabled: false });
 await send('Emulation.setDeviceMetricsOverride', { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
 await nav('http://127.0.0.1:8199/kit');
-check('1280 icon nav: the full wordmark and the icons', await ev(`[getComputedStyle(document.querySelector('.ui-brand-short')).display, getComputedStyle(document.querySelector('.ui-brand-full')).position, document.querySelectorAll('.topbar nav a.ui-nav-icon').length]`), ['none', 'static', 6]);
+check('1280 icon nav: the full wordmark and the icons', await ev(`[getComputedStyle(document.querySelector('.ui-brand-short')).display, getComputedStyle(document.querySelector('.ui-brand-full')).position, document.querySelectorAll('.topbar nav a.ui-nav-icon').length]`), ['none', 'static', 5]);
 await nav('http://127.0.0.1:8199/?nav=text');
 check('text nav is the default (no icons, no initials)', await ev(`[!!document.querySelector('.ui-nav-icons, .ui-brand-short, .topbar nav svg'), document.querySelector('.topbar nav a').textContent]`), [false, 'Lista']);
 
@@ -445,13 +445,13 @@ await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-m
 await phone();
 await nav('http://127.0.0.1:8199/kit?navmode=wrap');
 check('390 wrap: brand initials ("DT"), nav on a second row, every tab on screen, no sideways scroll', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),n=document.querySelector('.topbar nav').getBoundingClientRect();return [getComputedStyle(document.querySelector('.ui-brand-short')).display !== 'none', n.top>=b.bottom-1, getComputedStyle(document.querySelector('.topbar nav')).overflowX]})()`), [true, true, 'visible']);
-check('390 wrap: all seven tabs visible and inside the bar', await inView(['.topbar nav a']), [7, true]);
+check('390 wrap: all six tabs visible and inside the bar', await inView(['.topbar nav a']), [6, true]);
 check('390 wrap: menu and search stay on the first row', await ev(`(()=>{const b=document.querySelector('.brand').getBoundingClientRect(),m=document.querySelector('.ui-account summary').getBoundingClientRect();return Math.abs(m.top+m.height/2-(b.top+b.height/2))<30})()`), true);
 check('390 wrap: page does not scroll sideways', await noScroll(), true);
 check('390 wrap: the tabs are text with the current one marked', await ev(`[document.querySelector('.topbar nav svg'), document.querySelector('.topbar nav a[aria-current=page]').textContent.trim()]`), [null, 'Kit']);
 await nav('http://127.0.0.1:8199/kit?navmode=icons');
 check('390 icons: the label is hidden but is the link\'s name; icons only', await ev(`(()=>{const a=document.querySelector('.topbar nav a');return [a.getBoundingClientRect().width<=44, getComputedStyle(a.querySelector('.ui-nav-label')).position, a.textContent.trim(), !!a.querySelector('svg')]})()`), [true, 'absolute', 'Lista', true]);
-check('390 icons: seven icons, initials, search and menu on screen', await inView(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [10, true]);
+check('390 icons: six icons, initials, search and menu on screen', await inView(['.brand', '.topbar nav a', '.ui-search-top', '.ui-account summary']), [9, true]);
 check('390 icons: page does not scroll sideways', await noScroll(), true);
 await nav('http://127.0.0.1:8199/kit?navmode=scroll&short=1');
 check('390 scroll: the short brand shows, the nav scrolls inside its own box', await ev(`(()=>{const n=document.querySelector('.topbar nav');return [getComputedStyle(document.querySelector('.ui-brand-short')).display !== 'none', getComputedStyle(n).overflowX, document.documentElement.scrollWidth<=innerWidth]})()`), [true, 'auto', true]);
@@ -544,44 +544,7 @@ for (const [label, setup] of [['390', phone], ['1280', desk]]) {
   check(label + ' fetch: no sideways scroll', await noScroll(), true);
 }
 
-// -- media card
-for (const [label, setup] of [['390', phone], ['1280', desk]]) {
-  await setup();
-  await nav('http://127.0.0.1:8199/kit');
-  await ev(`fetch('/media/_reset',{method:'POST'})`);
-  await nav('http://127.0.0.1:8199/media');
-  check(label + ' media: eight cards; thumbnails lazy; the thumbnail is the card\'s ratio (16/9, and 1/1 on the fourth)', await ev(`(()=>{const c=[...document.querySelectorAll('.ui-card-media')];const r=(i)=>{const b=c[i].querySelector('.ui-thumb').getBoundingClientRect();return Math.round(100*b.width/b.height)};return [c.length, c.filter(x=>x.querySelector('img')).every(x=>x.querySelector('img').loading==='lazy'), r(0), r(3)]})()`), [8, true, 178, 100]);
-  check(label + ' media: the long title stops at two lines', await ev(`(()=>{const t=document.querySelectorAll('.ui-card-title')[1],lh=parseFloat(getComputedStyle(t).lineHeight);return [Math.round(t.getBoundingClientRect().height/lh), t.scrollHeight>t.clientHeight+1, document.querySelectorAll('.ui-card-title')[0].getBoundingClientRect().height/lh<1.2]})()`), [2, true, true]);
-  check(label + ' media: badges sit on the image, start and end; the overlay is top right', await ev(`(()=>{const c=document.querySelector('.ui-card-media'),t=c.querySelector('.ui-thumb').getBoundingClientRect(),inside=(el)=>{const b=el.getBoundingClientRect();return b.left>=t.left-0.5&&b.right<=t.right+0.5&&b.top>=t.top-0.5&&b.bottom<=t.bottom+0.5};const s=c.querySelector('.ui-badges').getBoundingClientRect(),e=c.querySelector('.ui-badges-end').getBoundingClientRect(),o=c.querySelector('.ui-overlay-btn').getBoundingClientRect();return [inside(c.querySelector('.ui-badges')), inside(c.querySelector('.ui-badges-end')), s.left<e.left, inside(c.querySelector('.ui-overlay-btn')), o.right>t.right-16, o.top<t.top+16, Math.round(o.width)]})()`), [true, true, true, true, true, true, 36]);
-  check(label + ' media: a link overlay on the left of a card without an image', await ev(`(()=>{const c=document.querySelectorAll('.ui-card-media')[3],o=c.querySelector('.ui-overlay-start a.ui-overlay-btn');return [!!o, o.getAttribute('aria-label'), !!c.querySelector('img'), c.querySelector('.ui-thumb').getBoundingClientRect().height>100]})()`), [true, 'Descargar', false, true]);
-  check(label + ' media: the heart on the second card starts pressed, solid and pink', await ev(`(()=>{const b=document.querySelectorAll('.ui-card-media')[1].querySelector('.ui-overlay-btn');return [b.getAttribute('aria-pressed'), getComputedStyle(b.querySelector('svg')).fill!=='none', getComputedStyle(b).color, b.getAttribute('aria-label')]})()`), ['true', true, 'rgb(255, 93, 125)', 'Quitar de favoritos']);
-  const heart = (i) => `document.querySelectorAll('.ui-card-media')[${i}].querySelector('.ui-overlay-btn')`;
-  const n0 = Number(await ev(`document.getElementById('hearts').textContent`));
-  await ev(`${heart(0)}.click()`);
-  check(label + ' media: tapping the heart flips it at once and moves the count', await ev(`[${heart(0)}.getAttribute('aria-pressed'), document.getElementById('hearts').textContent, ${heart(0)}.getAttribute('aria-label')]`), ['true', String(n0 + 1), 'Quitar de favoritos']);
-  await sleep(600);
-  check(label + ' media: the server agrees', await ev(`[${heart(0)}.getAttribute('aria-pressed'), document.querySelector('.ui-card-media form input').value]`), ['true', '0']);
-  await ev(`${heart(2)}.click()`); await sleep(700);
-  check(label + ' media: a refused heart goes back with the server\'s reason in a toast', await ev(`[${heart(2)}.getAttribute('aria-pressed'), document.getElementById('hearts').textContent, [...document.querySelectorAll('.ui-toast-error')].map(t=>t.textContent).pop()]`), ['false', String(n0 + 1), 'No se pudo guardar el favorito']);
-  check(label + ' media: the heart is not inside the card\'s link', await ev(`document.querySelectorAll('.ui-card-media a .ui-overlay-btn').length`), 0);
-  check(label + ' media: no sideways scroll; ' + (label === '390' ? 'one column' : 'four or more columns'), await ev(`(()=>{const tops=new Set([...document.querySelectorAll('.ui-card-media')].map(c=>Math.round(c.getBoundingClientRect().top)));return [document.documentElement.scrollWidth<=innerWidth, ${label === '390' ? 'tops.size===8' : 'document.querySelectorAll(".ui-card-media").length/tops.size>=4'}]})()`), [true, true]);
-  // hover preview: an event, only for a mouse
-  await ev(`window.__h=[];for(const t of ['ui:previewstart','ui:previewend'])document.addEventListener(t,e=>window.__h.push(t.slice(3)+':'+e.detail.hover+':'+(e.target===e.detail.thumb)))`);
-  const th = await ev(`(()=>{const b=document.querySelector('.ui-card-media .ui-thumb').getBoundingClientRect();return [b.left+b.width/2,b.top+b.height/2]})()`);
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: th[0], y: th[1] }); await sleep(100);
-  const early = await ev(`window.__h.length`);
-  await sleep(350);
-  const started = await ev(`window.__h.slice()`);
-  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 5, y: 700 }); await sleep(150);
-  const ended = await ev(`window.__h.slice()`);
-  if (label === '1280') {
-    check('1280 media: hovering the thumb rests, then ui:previewstart; leaving it ui:previewend', [early, started, ended], [0, ['previewstart:/img/1:true'], ['previewstart:/img/1:true', 'previewend:/img/1:true']]);
-  } else {
-    check('390 media: a touch screen fires no preview events', [started, ended], [[], []]);
-  }
-}
-
-// -- progress bar, stat grid, small charts
+// -- progress bar, stat grid, sparkline
 for (const [label, setup] of [['390', phone], ['1280', desk]]) {
   await setup();
   await nav('http://127.0.0.1:8199/stats');
@@ -590,10 +553,6 @@ for (const [label, setup] of [['390', phone], ['1280', desk]]) {
   check(label + ' bars: segments sit side by side, 30 + 20 + 10 percent, 12px tall', await ev(`(()=>{const b=document.querySelector('.ui-bar-lg'),r=b.getBoundingClientRect();return [[...b.children].map(c=>Math.round(100*c.getBoundingClientRect().width/r.width)), Math.round(r.height)]})()`), [[30, 20, 10], 12]);
   check(label + ' stats: four tiles in a grid inside the page, ' + (label === '390' ? 'two or three across' : 'four across'), await ev(`(()=>{const t=[...document.querySelectorAll('#stats .stat')],tops=new Set(t.map(x=>Math.round(x.getBoundingClientRect().top))),cols=t.length/tops.size;return [t.length, ${label === '390' ? 'cols>=2&&cols<=3' : 'cols===4'}, document.documentElement.scrollWidth<=innerWidth, t.every(x=>x.getBoundingClientRect().right<=innerWidth)]})()`), [4, true, true, true]);
   check(label + ' stats: the unit is small and muted, the note sits under the label', await ev(`(()=>{const v=document.querySelector('#stats .v'),s=v.querySelector('small'),em=document.querySelector('#stats em');return [parseFloat(getComputedStyle(s).fontSize)<parseFloat(getComputedStyle(v).fontSize)*0.7, em.getBoundingClientRect().top>=document.querySelector('#stats .l').getBoundingClientRect().bottom-1]})()`), [true, true]);
-  check(label + ' charts: scale to the card, never past it, no sideways scroll', await ev(`(()=>{const c=document.querySelector('#charts').getBoundingClientRect();return [[...document.querySelectorAll('#charts svg')].every(s=>{const r=s.getBoundingClientRect();return r.left>=c.left-0.5&&r.right<=c.right+0.5&&r.height>60}), document.documentElement.scrollWidth<=innerWidth]})()`), [true, true]);
-  check(label + ' charts: lines use the --chart-N tokens, one gap breaks the line, the threshold is dashed', await ev(`(()=>{const probe=(v)=>{const d=document.createElement('i');d.style.color='var(--'+v+')';document.body.appendChild(d);const c=getComputedStyle(d).color;d.remove();return c};const g=document.querySelector('[data-chart="1"] svg');const lines=g.querySelectorAll('g.ui-c1 polyline'),l2=g.querySelectorAll('g.ui-c2 polyline');return [lines.length, getComputedStyle(lines[0]).stroke===probe('chart-1'), getComputedStyle(l2[0]).stroke===probe('chart-2'), getComputedStyle(g.querySelector('.ui-chart-threshold')).strokeDasharray!=='none', getComputedStyle(g.querySelector('.ui-chart-grid')).stroke===probe('chart-grid')]})()`), [2, true, true, true, true]);
-  check(label + ' charts: axis numbers carry the unit, the x labels are first and last, it is named', await ev(`(()=>{const g=document.querySelector('[data-chart="1"] svg');const t=[...g.querySelectorAll('.ui-chart-axis')].map(x=>x.textContent);return [t.slice(0,3), t.includes('1 dic'), t.includes('12 dic'), g.getAttribute('role'), g.getAttribute('aria-label')]})()`), [['0%', '50%', '100%'], true, true, 'img', 'Humedad y luz, diciembre']);
-  check(label + ' charts: an area has a fill, bars are drawn from zero', await ev(`(()=>{const a=document.querySelector('[data-chart="2"] .ui-chart-area'),b=document.querySelectorAll('[data-chart="3"] .ui-chart-bar');return [!!a, +getComputedStyle(a).fillOpacity<0.3, b.length, getComputedStyle(b[0]).fill!==getComputedStyle(b[5]).fill]})()`), [true, true, 10, true]);
   check(label + ' charts: a sparkline is at most 120px wide, inside its tile, with a dot on the last value', await ev(`(()=>{const s=document.querySelector('#spark svg');const r=s.getBoundingClientRect(),t=s.closest('.stat').getBoundingClientRect();return [r.width<=120.5&&r.right<=t.right&&(r.width>=119||r.width>60), s.classList.contains('ui-spark'), s.querySelectorAll('.ui-chart-dot').length, s.querySelectorAll('.ui-chart-axis, .ui-chart-grid').length, s.getAttribute('aria-hidden')]})()`), [true, true, 1, 0, 'true']);
 }
 

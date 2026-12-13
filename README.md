@@ -341,11 +341,6 @@ in-page search form gets the `/` key too by carrying `data-ui-search`.
   `.chip`s in `.ui-filters`.
 - `.btn-icon[aria-pressed="true"]`: a toggle icon (pin, favourite) that is on.
 
-### Media
-
-`.ui-gallery` is an edge-to-edge grid of square thumbnails (photos, videos) and
-grows with the same load-more link.
-
 ### Account menu (v0.6)
 
 The layout renders it at the right of the top bar from `Layout.Account`, so an
@@ -583,19 +578,9 @@ draws a pressed toggle as a solid glyph (a heart, a star).
 tangotracker's and videotracker's clips, phototracker's tiles, loops' loops: a
 thumbnail, a two-line title, a meta line, badges and buttons on the image.
 
-```go
-cards = append(cards, ui.MediaCard{
-	ID: "7", Href: "/v/7", Title: c.Title, Meta: "3:42 · Juan y Ana", Thumb: "/thumb/7.jpg",
-	Ratio: "16/9",   // "1/1", "4/3"; default 16/9; the grid does not jump as images load
-	Hover: "/sprite/7.jpg", // the app's key for a hover preview; becomes data-ui-hover
-	Badges: []ui.Badge{{Text: "Nuevo", Tone: "accent"}, {Text: "3:42", End: true}},
-	Overlays: []ui.Overlay{{Icon: "heart", Label: "Favorito", LabelOn: "Quitar de favoritos",
-		Action: "/v/7/heart", Toggle: true, Pressed: c.Hearted, Field: "on", Key: "hearted", Tone: "pink"}},
-})
-```
-```html
-<div class="grid">{{range .Cards}}{{template "ui-media-card" .}}{{end}}</div>
-```
+The markup is the app's own, from these classes (there is no Go struct or
+template for the card; `ui.Overlay` and `{{template "ui-overlay-btns" .Overlays}}`
+draw the buttons over the image):
 
 - `.tile.ui-card-media` > `.ui-thumb` (aspect ratio from `--ratio`, `img` lazy,
   `object-fit: cover`) + `.ui-card-body` (`a.ui-card-title.ui-clamp-2`,
@@ -609,14 +594,12 @@ cards = append(cards, ui.MediaCard{
   for a heart), rolls back with a toast on a refusal; `CountSel` moves a counter
   with it. `Href` makes it a link. The buttons are siblings of the thumbnail
   link, never inside it.
-- A card with more (a progress bar, a menu) uses the same classes in its own
-  markup; the Go struct is a convenience.
 - **Hover preview stays in the app.** With `data-ui-hover` on the card, a mouse
   resting on the thumb for 250ms (`data-ui-hover-delay`) fires `ui:previewstart`
   on `.ui-thumb`, leaving it `ui:previewend`; `detail` = `{card, thumb, hover}`.
   A touch screen fires neither. Scrub a sprite or play a muted clip there.
 
-### Progress bar, stat grid, small charts (v0.7)
+### Progress bar, stat grid, sparkline (v0.7)
 
 ```html
 {{bar .Done .Total "ok"}}   <!-- value, max, tone: "" (accent) "ok" "warn" "danger" "idle" -->
@@ -627,7 +610,6 @@ cards = append(cards, ui.MediaCard{
 </div>
 
 <div class="stat"><div class="v">74,2<small>kg</small></div>{{sparkline .Weights}}</div>
-{{.Chart.SVG}}
 ```
 
 - `.ui-bar` is 8px (`.ui-bar-lg` 12px), the fill an `<i>` whose width is its
@@ -636,17 +618,11 @@ cards = append(cards, ui.MediaCard{
   `role="progressbar"`, capped at 100%.
 - `.ui-stats` is a grid of `.stat` tiles (auto-fit, 110px at least). In a tile,
   `small` after the number is its unit and `em` a note under the label.
-- **Charts are drawn on the server** as inline SVG in the `--chart-*` tokens
-  (so they follow the palette and need no script or library). `ui.Sparkline(vals)`
-  (`{{sparkline vals}}`) is a bare 120x32 line with a dot on the last value;
-  `ui.Chart{…}.SVG()` is the small chart: `Series` (`Name`, `Values`, `Tone` 1-6;
-  `math.NaN()` is a gap), `Labels` (x labels, about five drawn), `Kind` `"line"`
-  (default), `"area"` or `"bars"`, `Unit`, `Min`/`Max` to pin the y range,
-  `Threshold` (a dashed limit), `Bare`, `Label` (its accessible name; unnamed it
-  is decorative), `Width`/`Height` (the viewBox, 320x120). It scales to its
-  container's width. A chart with no finite value is the empty string.
-- Series colours are `.ui-c1`…`.ui-c6` (`--chart-1`…`--chart-6`): never a
-  literal colour in an app's chart (plants' `advisor/page.go` has off-palette ones).
+- **The sparkline is drawn on the server** as inline SVG in the `--chart-1`
+  token (so it follows the palette and needs no script or library).
+  `ui.Sparkline(vals)` (`{{sparkline vals}}`) is a bare 120x32 line with a dot on
+  the last value; `math.NaN()` is a gap. No finite value is the empty string.
+  The full `ui.Chart` (axes, areas, bars) was removed after v0.13: no app used it.
 
 ### Collapsible section (v0.7)
 
