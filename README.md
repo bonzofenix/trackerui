@@ -120,7 +120,7 @@ for UX reviews. `cmd/demo/check.mjs` drives it in headless Chrome and checks
 every `ui.js` behaviour; run it after touching the script (CI runs it on every
 PR, with `go test`, `go vet` and `gofmt`). The rules behind them: cut what is not used, no hint or
 instruction text, each thing shown once, actions inline as icons, edit in place,
-infer state instead of asking, undo instead of confirm, never numbered pages.
+infer state instead of asking, undo instead of confirm, never numbered pages. A full-screen page is one viewport tall with one flexible region ("Layout rule: viewport-height pages"), never a guessed `calc(100dvh - Npx)`.
 
 ### CRUD list
 
@@ -1024,6 +1024,16 @@ prefix from `document.currentScript.src`. booktracker works this way.
 mints a session cookie itself (an e2e that skips the sign-in) must set that path:
 a cookie with `Path=/` is never sent to `/books/...`, and the test fails as signed out.
 
+## Layout rule: viewport-height pages
+
+Never size a full-screen page with a guessed number, as in
+`height: clamp(.., calc(100dvh - var(--topbar-h) - 230px), ..)`: the guess breaks the moment a banner or an extra row appears above the buttons, and they fall below the fold on an iPhone.
+Make the page one viewport tall (`body:has(.page) { height: 100dvh; display: flex; flex-direction: column }`),
+give the one flexible region (photo, list, stage) `flex: 1 1 0; min-height: <floor>; max-height: <cap>`, and everything else (banners, captions, strips, button rows, hints) `flex: none`.
+`.ui-deck-stage` (v0.13.1) and `.ui-chat-page` (v0.10) follow it.
+The check, at 390x844, 375x667 and 393x852: inject a banner of 1 and 2 lines plus extra rows above the primary action, then assert
+`el.getBoundingClientRect().bottom <= innerHeight` for every primary action and `document.documentElement.scrollHeight <= innerHeight`. `cmd/demo/check.mjs` does it for the three deck pages.
+
 ## What the layout reserves
 
 Two names are load-bearing, and a page that reuses either breaks something
@@ -1397,6 +1407,15 @@ Additive: nothing changes for a page without `[data-ui-snooze]`. Per app:
 
 Additive: nothing changes for a row without `ui-unread`. An app that shows
 something new on a row (loops: Hermes replied) adds the class and the dot.
+
+## Moving an app to v0.13.1
+
+A page with a `.ui-deck-stage` is now one viewport tall (see "Layout rule:
+viewport-height pages"): the stage takes what is left between 280px and 640px
+instead of `calc(100dvh - 300px)`, so the buttons stay on screen under a banner
+and the document does not scroll. Put anything you add above or below the deck
+as a direct child of `<main>` or of `.ui-deck` and it takes its own height; do
+not add a height to the stage.
 
 ## Releasing, and what a stale branch costs
 
