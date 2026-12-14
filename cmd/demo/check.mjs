@@ -896,6 +896,27 @@ check('snooze phone: in Spanish on a Spanish page', [await ev(`document.querySel
 await key('Escape');
 await desk();
 
+// v0.13.1: a deck page is one viewport tall; a banner above the deck never pushes
+// the buttons off the screen and the document never scrolls (no guessed calc(100dvh - Npx)).
+for (const [path, label] of [['/deck', 'photo deck'], ['/clips', 'clip deck'], ['/triage', 'triage deck']]) {
+  for (const [w, h] of [[390, 844], [375, 667], [393, 852]]) {
+    await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true });
+    await nav('http://127.0.0.1:8199' + path);
+    for (const lines of [0, 1, 2]) {
+      const r = await ev(`(()=>{document.querySelectorAll('.bannerprobe').forEach(e=>e.remove());
+        if (${lines}) { const b=document.createElement('div'); b.className='bannerprobe'; b.style.cssText='padding:12px 16px;background:#3b2f00;color:#fbbf24'; b.innerHTML=Array(${lines}).fill('Sin conexión: los cambios se guardan cuando vuelvas a estar en línea.<br>Un renglón más.').join('<br>'); const d=document.querySelector('.ui-deck'); d.parentNode.insertBefore(b, d); }
+        const a=[...document.querySelectorAll('.ui-deck-actions .ui-deck-btn')].map(x=>Math.round(x.getBoundingClientRect().bottom));
+        const st=document.querySelector('.ui-deck-stage').getBoundingClientRect();
+        return {inner: innerHeight, scroll: document.documentElement.scrollHeight, buttons: a.length, actionsBottom: a.length ? Math.max(...a) : Infinity, stageH: Math.round(st.height)}})()`);
+      console.log(`     ${label} ${w}x${h} banner=${lines} lines: ${JSON.stringify(r)}`);
+      check(`${label} ${w}x${h}, banner ${lines}: there are buttons to measure`, r.buttons > 0, true);
+      check(`${label} ${w}x${h}, banner ${lines}: the buttons end inside the screen`, r.actionsBottom <= r.inner, true);
+      check(`${label} ${w}x${h}, banner ${lines}: the page does not scroll`, r.scroll <= r.inner, true);
+    }
+  }
+}
+await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+
 console.log(fails.length ? `${fails.length} FAILED` : 'ALL OK');
 ws.close();
 process.exit(fails.length ? 1 : 0);
