@@ -907,8 +907,9 @@ for (const [path, label] of [['/deck', 'photo deck'], ['/clips', 'clip deck'], [
         if (${lines}) { const b=document.createElement('div'); b.className='bannerprobe'; b.style.cssText='padding:12px 16px;background:#3b2f00;color:#fbbf24'; b.innerHTML=Array(${lines}).fill('Sin conexión: los cambios se guardan cuando vuelvas a estar en línea.<br>Un renglón más.').join('<br>'); const d=document.querySelector('.ui-deck'); d.parentNode.insertBefore(b, d); }
         const a=[...document.querySelectorAll('.ui-deck-actions .ui-deck-btn')].map(x=>Math.round(x.getBoundingClientRect().bottom));
         const st=document.querySelector('.ui-deck-stage').getBoundingClientRect();
-        return {inner: innerHeight, scroll: document.documentElement.scrollHeight, actionsBottom: Math.max(...a), stageH: Math.round(st.height)}})()`);
+        return {inner: innerHeight, scroll: document.documentElement.scrollHeight, buttons: a.length, actionsBottom: a.length ? Math.max(...a) : Infinity, stageH: Math.round(st.height)}})()`);
       console.log(`     ${label} ${w}x${h} banner=${lines} lines: ${JSON.stringify(r)}`);
+      check(`${label} ${w}x${h}, banner ${lines}: there are buttons to measure`, r.buttons > 0, true);
       check(`${label} ${w}x${h}, banner ${lines}: the buttons end inside the screen`, r.actionsBottom <= r.inner, true);
       check(`${label} ${w}x${h}, banner ${lines}: the page does not scroll`, r.scroll <= r.inner, true);
     }

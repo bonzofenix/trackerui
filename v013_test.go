@@ -43,7 +43,7 @@ func TestNoGuessedViewportHeights(t *testing.T) {
 	if strings.Contains(stage, "\n  height:") {
 		t.Error(".ui-deck-stage has a fixed height")
 	}
-	for _, want := range []string{"body:has(.ui-deck-stage) { height: 100vh; height: 100dvh;", ".ui-deck > * { flex: none; }"} {
+	for _, want := range []string{"body:has(.ui-deck-stage) { height: 100vh; height: 100dvh; min-height: 0; display: flex;", ".ui-deck > * { flex: none; }"} {
 		if !strings.Contains(c, want) {
 			t.Errorf("ui.css lacks %s", want)
 		}

@@ -872,9 +872,10 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
  * The stage is the one flexible region (flex 1 1 0 between a floor and a cap);
  * the top bar, a banner or extra row above the deck, and the button row are
  * flex: none. Whatever appears above the buttons, they stay inside the screen
- * and the document does not scroll. (100vh first, 100dvh where known.) */
-html:has(.ui-deck-stage) { height: 100%; overflow: hidden; scroll-padding-top: 0; }
-body:has(.ui-deck-stage) { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+ * and the document does not scroll. Nothing is clipped: on a screen too short
+ * for the stage's floor (a phone on its side) the page scrolls, as before.
+ * (100vh first, 100dvh where known.) */
+body:has(.ui-deck-stage) { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; }
 body:has(.ui-deck-stage) > .topbar { flex: none; }
 body:has(.ui-deck-stage) > .container { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column;
   padding-bottom: var(--s3); }
