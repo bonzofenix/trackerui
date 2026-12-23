@@ -1398,6 +1398,29 @@ Additive: nothing changes for a page without `[data-ui-snooze]`. Per app:
 Additive: nothing changes for a row without `ui-unread`. An app that shows
 something new on a row (loops: Hermes replied) adds the class and the dot.
 
+## Moving an app to v0.14
+
+The layout now ends every page, the sign-in page included, with a fixed footer
+at the bottom right: the 7-character SHA of the commit the app was built from,
+linked to `github.com/bonzofenix/<repo>/commit/<sha>`, with `-dirty` after it
+when built with local changes. Go stamps `vcs.revision`, `vcs.time` and
+`vcs.modified` into the binary when it is built with `go build` inside a git
+checkout (no `-ldflags`); the library reads them with `debug.ReadBuildInfo()`,
+which describes the app, never trackerui. With no vcs info (`go run`,
+`go test`, `-buildvcs=false`) the footer reads `dev`, unlinked.
+
+An app opts in with two lines:
+
+```go
+mux.Handle("GET "+ui.VersionPath, ui.VersionHandler()) // {"sha": "...", "built_at": "..."}
+// and in every page's Layout:
+Layout: ui.Layout{ /* ... */ Repo: "tangotracker"},
+```
+
+Without `Repo` the footer shows the SHA unlinked. `GET /version` is public
+(like `/login`): mount it on the mux that does not need a session. Nothing
+changes for a page that does not set `Repo` beyond the footer appearing.
+
 ## Releasing, and what a stale branch costs
 
 Every app pins a version, so a change here reaches production only when each
