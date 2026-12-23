@@ -1383,3 +1383,17 @@ body:has(.ui-chat-page) .ui-head h1 { min-width: 0; overflow: hidden; text-overf
   .chip { min-height: 44px; }
   .topbar nav a { min-height: 44px; display: inline-flex; align-items: center; }
 }
+
+/* v0.14: the built commit, bottom right of every page. Small and faint, and
+   pointer-events only on the link itself so it never covers a tap target. */
+.ui-version {
+  position: fixed;
+  right: 8px;
+  bottom: 6px;
+  z-index: 5;
+  font: 500 11px/1 var(--mono, ui-monospace, SFMono-Regular, Menlo, monospace);
+  color: var(--faint);
+  pointer-events: none;
+}
+.ui-version a, .ui-version span { pointer-events: auto; color: inherit; text-decoration: none; opacity: .7; }
+.ui-version a:hover { color: var(--violet-bright); opacity: 1; }
