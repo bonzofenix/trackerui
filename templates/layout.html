@@ -52,6 +52,8 @@
   {{block "slot" .}}{{with .Layout.Account}}<div class="slot">{{template "ui-account" $.Layout}}</div>{{end}}{{end}}
 </header>
 <main id="main" class="container" tabindex="-1">{{template "content" .}}</main>
+{{/* The built commit, fixed bottom right (Layout.Version, from the binary's vcs build info). */}}
+{{with .Layout.Version}}{{$u := $.Layout.CommitURL}}<footer class="ui-version">{{if $u}}<a href="{{$u}}" title="{{.SHA}}" rel="noopener">{{.Short}}</a>{{else}}<span>{{.Short}}</span>{{end}}</footer>{{end}}
 </body>
 </html>{{end}}
 

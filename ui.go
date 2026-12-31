@@ -132,6 +132,11 @@ type Layout struct {
 	// arrow's "Volver", the account menu), and ui.js and ui-passkey.js word
 	// their messages by it (the nearest [lang]).
 	Lang string
+	// Repo is the app's GitHub repository name under bonzofenix
+	// ("tangotracker"). The version footer (bottom right of every page,
+	// the sign-in page included) links the built commit to
+	// github.com/bonzofenix/<Repo>/commit/<sha>; empty shows it unlinked.
+	Repo string
 }
 
 // Rooted puts Layout.Base before a root-relative URL ("/logout" becomes
