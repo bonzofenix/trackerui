@@ -865,10 +865,24 @@ select.ui-inline-edit:hover, select.ui-inline-edit:focus-visible {
 .ui-deck { max-width: 560px; margin: 0 auto; }
 .ui-deck-stage {
   position: relative;
-  height: clamp(280px, calc(100vh - 300px), 640px);
-  height: clamp(280px, calc(100dvh - 300px), 640px);
+  flex: 1 1 0; min-height: 280px; max-height: 640px;   /* takes what the page leaves; see "A deck page" below */
   margin-bottom: var(--s3);
 }
+/* A deck page (v0.13.1): ONE viewport tall, never a guessed calc(100dvh - Npx).
+ * The stage is the one flexible region (flex 1 1 0 between a floor and a cap);
+ * the top bar, a banner or extra row above the deck, and the button row are
+ * flex: none. Whatever appears above the buttons, they stay inside the screen
+ * and the document does not scroll. Nothing is clipped: on a screen too short
+ * for the stage's floor (a phone on its side) the page scrolls, as before.
+ * (100vh first, 100dvh where known.) */
+body:has(.ui-deck-stage) { height: 100vh; height: 100dvh; min-height: 0; display: flex; flex-direction: column; }
+body:has(.ui-deck-stage) > .topbar { flex: none; }
+body:has(.ui-deck-stage) > .container { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column;
+  padding-bottom: var(--s3); }
+body:has(.ui-deck-stage) > .container > * { flex: none; }
+body:has(.ui-deck-stage) > .container > .ui-deck { flex: 1 1 auto; min-height: 0; width: 100%; display: flex; flex-direction: column; }
+.ui-deck > * { flex: none; }
+.ui-deck > .ui-deck-stage { flex: 1 1 0; }
 .ui-deck-card {
   position: absolute; inset: 0;
   display: flex; flex-direction: column;
